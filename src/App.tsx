@@ -994,28 +994,25 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Card Oficial */}
-                  <div className="lg:col-span-5">
-                    <div className="relative bg-gradient-to-b from-[#0A1222]/90 via-[#070E1B]/95 to-[#04070E]/95 backdrop-blur-xl rounded-3xl p-6 sm:p-8 border border-red-500/35 shadow-[0_0_55px_rgba(0,102,255,0.28)]">
+                  {/* Logo Principal Flutuando Sem Fundo/Bordas + Painel Rápido */}
+                  <div className="lg:col-span-5 flex flex-col items-center space-y-5">
+                    <div className="relative flex flex-col items-center text-center">
+                      <div
+                        className="absolute inset-4 rounded-full bg-[#0066FF]/20 blur-[70px] pointer-events-none"
+                        aria-hidden="true"
+                      />
+                      <span className="relative z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-500/15 border border-red-400/40 text-amber-200 text-[11px] font-extrabold uppercase tracking-wider mb-2">
+                        <Snowflake className="w-3.5 h-3.5 text-[#00D4FF]" />
+                        Edição Especial de Natal
+                      </span>
+                      <FaroWolfBadge src={logoUrl} size="xl" />
+                    </div>
+
+                    <div className="w-full relative bg-gradient-to-b from-[#0A1222]/85 via-[#070E1B]/90 to-[#04070E]/95 backdrop-blur-xl rounded-3xl p-5 sm:p-6 border border-red-500/30 shadow-[0_0_45px_rgba(0,102,255,0.22)]">
                       <div className="absolute inset-x-10 top-0 h-px bg-gradient-to-r from-red-500 via-[#00D4FF] to-red-500" />
 
-                      <div className="flex flex-col items-center text-center">
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-500/15 border border-red-400/40 text-amber-200 text-[11px] font-extrabold uppercase tracking-wider mb-3">
-                          <Snowflake className="w-3.5 h-3.5 text-[#00D4FF]" />
-                          Edição Especial de Natal
-                        </span>
-                        <FaroWolfBadge src={logoUrl} size="xl" />
-                        <h2 className="mt-4 text-2xl font-black tracking-wide uppercase text-white">
-                          {siteConfig.business.nameFirst}{' '}
-                          <span className="text-[#00D4FF]">{siteConfig.business.nameHighlight}</span>
-                        </h2>
-                        <p className="text-xs uppercase tracking-[0.2em] text-slate-400 mt-1">
-                          {siteConfig.business.subtitle}
-                        </p>
-                      </div>
-
                       {activeTrackedOrder ? (
-                        <div className="mt-6 bg-[#020408]/90 rounded-2xl p-4 border border-blue-950">
+                        <div className="bg-[#020408]/90 rounded-2xl p-4 border border-blue-950">
                           <div className="flex items-center justify-between text-xs mb-3">
                             <span className="flex items-center gap-1.5 font-bold text-[#00D4FF]">
                               <span className="w-2 h-2 rounded-full bg-[#00D4FF] animate-ping" />
@@ -1049,7 +1046,7 @@ export default function App() {
                           </div>
                         </div>
                       ) : (
-                        <div className="mt-6 bg-[#020408]/90 rounded-2xl p-4 border border-blue-950 text-center space-y-2">
+                        <div className="bg-[#020408]/90 rounded-2xl p-4 border border-blue-950 text-center space-y-1.5">
                           <p className="text-xs font-bold text-[#00D4FF] uppercase tracking-wider">
                             Box Disponível
                           </p>
@@ -1059,7 +1056,7 @@ export default function App() {
                         </div>
                       )}
 
-                      <div className="mt-5 grid grid-cols-2 gap-3">
+                      <div className="mt-4 grid grid-cols-2 gap-3">
                         <button
                           type="button"
                           onClick={() => {

@@ -70,7 +70,7 @@ interface FaroWolfBadgeProps {
 export const FaroWolfBadge: React.FC<FaroWolfBadgeProps> = ({ src, size = 'sm' }) => {
   const dimensions =
     size === 'xl'
-      ? 'w-64 h-60 sm:w-72 sm:h-64'
+      ? 'w-72 h-64 sm:w-80 sm:h-72 lg:w-96 lg:h-[340px]'
       : size === 'lg'
       ? 'w-52 h-48 sm:w-60 sm:h-56'
       : 'w-14 h-12';
@@ -79,8 +79,8 @@ export const FaroWolfBadge: React.FC<FaroWolfBadgeProps> = ({ src, size = 'sm' }
     <OfficialBrandImage
       src={src}
       alt="Logo Oficial Natalino Lava Jato Do Faro"
-      className={`relative ${dimensions} flex items-center justify-center shrink-0 group rounded-2xl overflow-hidden`}
-      imgClassName="w-full h-full object-contain drop-shadow-[0_10px_22px_rgba(0,0,0,0.85)] group-hover:scale-105 transition-transform duration-300"
+      className={`relative ${dimensions} flex items-center justify-center shrink-0 group`}
+      imgClassName="w-full h-full object-contain drop-shadow-[0_14px_26px_rgba(0,0,0,0.85)] group-hover:scale-105 transition-transform duration-300"
     />
   );
 };
@@ -254,7 +254,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
           <OfficialBrandImage
             src={logoUrl}
             alt={`${nameFirst} ${nameHighlight} - Edição de Natal`}
-            className="relative w-64 h-60 sm:w-80 sm:h-72 flex items-center justify-center rounded-3xl overflow-hidden"
+            className="relative w-64 h-60 sm:w-80 sm:h-72 flex items-center justify-center"
             imgClassName="w-full h-full object-contain drop-shadow-[0_18px_36px_rgba(0,0,0,0.9)]"
           />
         </div>
