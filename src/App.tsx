@@ -28,7 +28,8 @@ import {
   Sliders,
   Camera,
   MessageSquareQuote,
-  HeartHandshake
+  HeartHandshake,
+  Lock
 } from 'lucide-react';
 import { DEFAULT_SITE_CONFIG } from './config/siteConfig';
 import {
@@ -60,6 +61,8 @@ import {
 import { SiteEditorPanel } from './components/SiteEditorPanel';
 import { CompletedServicesSection } from './components/CompletedServicesSection';
 import { PostServiceReviewForm } from './components/PostServiceReviewForm';
+import { AdminLockCard } from './components/AdminLockCard';
+import { loadAdminSession, saveAdminSession } from './utils/adminAuth';
 
 const WASH_STEPS = [
   {
@@ -131,6 +134,9 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('inicio');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showSiteEditor, setShowSiteEditor] = useState(true);
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() =>
+    loadAdminSession()
+  );
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   // Categorias Carro / Moto na Home e no Catálogo
@@ -541,6 +547,7 @@ export default function App() {
   };
 
   const handleDeleteCompletedService = (id: string) => {
+    if (!isAdminAuthenticated) return;
     const updated: SiteConfig = {
       ...siteConfig,
       completedServices: siteConfig.completedServices.filter((p) => p.id !== id)
@@ -584,17 +591,32 @@ export default function App() {
   };
 
   const handleSaveSiteConfig = (updated: SiteConfig) => {
+    if (!isAdminAuthenticated) return;
     setSiteConfig(updated);
     saveStoredConfig(updated);
     showToast('Configurações do site atualizadas com sucesso!');
   };
 
   const handleResetSiteConfig = () => {
+    if (!isAdminAuthenticated) return;
     clearStoredConfig();
     setSiteConfig(DEFAULT_SITE_CONFIG);
     setOrders([]);
     setLoyaltyStamps(0);
     showToast('Todos os dados foram limpos.');
+  };
+
+  const handleUnlockAdmin = () => {
+    saveAdminSession(true);
+    setIsAdminAuthenticated(true);
+    setShowSiteEditor(true);
+    showToast('Painel ADM desbloqueado com sucesso!');
+  };
+
+  const handleLockAdmin = () => {
+    saveAdminSession(false);
+    setIsAdminAuthenticated(false);
+    showToast('Painel ADM bloqueado.');
   };
 
   const navItems: { id: NavTab; label: string }[] = [
@@ -1344,6 +1366,7 @@ export default function App() {
             eligibleOrders={eligibleReviewOrders}
             business={siteConfig.business}
             fallbackImageUrl={logoUrl}
+            canDeletePosts={isAdminAuthenticated}
             onSubmitClientReview={handleSubmitClientReview}
             onDeletePost={handleDeleteCompletedService}
             onNotify={showToast}
@@ -2228,7 +2251,7 @@ export default function App() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3">
-                      {activeTrackedOrder.currentStep < 5 && (
+                      {isAdminAuthenticated && activeTrackedOrder.currentStep < 5 && (
                         <button
                           type="button"
                           onClick={() => handleAdvanceWashStep(activeTrackedOrder.code)}
@@ -2450,6 +2473,16 @@ export default function App() {
               </div>
             </div>
 
+            {!isAdminAuthenticated ? (
+              <div className="space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-2xl font-black text-white">
+                    Painel ADM • Configurações & Atendimentos
+                  </h2>
+                </div>
+                <AdminLockCard onUnlock={handleUnlockAdmin} />
+              </div>
+            ) : (
             <div>
               <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
                 <h2 className="text-2xl font-black text-white">
@@ -2485,6 +2518,14 @@ export default function App() {
                     className="px-4 py-2 rounded-xl bg-[#0066FF] hover:bg-[#0088FF] text-white text-xs font-bold cursor-pointer"
                   >
                     + Novo Agendamento
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLockAdmin}
+                    className="px-4 py-2 rounded-xl bg-[#0A1324] hover:bg-red-950/60 border border-blue-900/60 hover:border-red-500/50 text-slate-300 hover:text-red-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    Bloquear ADM
                   </button>
                 </div>
               </div>
@@ -2587,6 +2628,7 @@ export default function App() {
                 </div>
               )}
             </div>
+            )}
           </section>
         )}
       </main>

@@ -23,6 +23,7 @@ interface CompletedServicesSectionProps {
   eligibleOrders: WashOrder[];
   business: BusinessInfo;
   fallbackImageUrl: string;
+  canDeletePosts?: boolean;
   onSubmitClientReview: (post: CompletedServicePost) => void;
   onDeletePost: (id: string) => void;
   onNotify: (message: string, type?: 'success' | 'error') => void;
@@ -33,6 +34,7 @@ export const CompletedServicesSection: React.FC<CompletedServicesSectionProps> =
   eligibleOrders,
   business,
   fallbackImageUrl,
+  canDeletePosts = false,
   onSubmitClientReview,
   onDeletePost,
   onNotify
@@ -165,14 +167,16 @@ export const CompletedServicesSection: React.FC<CompletedServicesSectionProps> =
                     {post.category === 'moto' ? 'Moto' : 'Carro'}
                   </span>
 
-                  <button
-                    type="button"
-                    onClick={() => onDeletePost(post.id)}
-                    title="Remover registro"
-                    className="absolute top-3 right-3 p-2 rounded-full bg-[#020408]/85 border border-blue-950 text-slate-400 hover:text-red-400 hover:border-red-500/50 transition opacity-80 hover:opacity-100 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {canDeletePosts && (
+                    <button
+                      type="button"
+                      onClick={() => onDeletePost(post.id)}
+                      title="Remover registro"
+                      className="absolute top-3 right-3 p-2 rounded-full bg-[#020408]/85 border border-blue-950 text-slate-400 hover:text-red-400 hover:border-red-500/50 transition opacity-80 hover:opacity-100 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
 
                 <div className="p-6 space-y-3">
