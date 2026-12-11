@@ -1,0 +1,2583 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  Car,
+  Bike,
+  Sparkles,
+  Calendar,
+  Clock,
+  CheckCircle2,
+  QrCode,
+  ShieldCheck,
+  Search,
+  MapPin,
+  Phone,
+  Star,
+  ChevronRight,
+  ChevronLeft,
+  Droplets,
+  Award,
+  Copy,
+  Check,
+  Zap,
+  Play,
+  Menu,
+  X,
+  AlertCircle,
+  MessageSquare,
+  Trophy,
+  Sliders,
+  Camera,
+  MessageSquareQuote,
+  HeartHandshake
+} from 'lucide-react';
+import { DEFAULT_SITE_CONFIG } from './config/siteConfig';
+import {
+  CompletedServicePost,
+  NavTab,
+  ServiceCategory,
+  SiteConfig,
+  VehicleTypeId,
+  WashOrder
+} from './types';
+import { buildPixPayload } from './utils/pix';
+import {
+  clearStoredConfig,
+  generateOrderCode,
+  loadLoyaltyStamps,
+  loadStoredConfig,
+  loadStoredOrders,
+  saveLoyaltyStamps,
+  saveStoredConfig,
+  saveStoredOrders,
+  sanitizeImageSrc
+} from './utils/storage';
+import {
+  DarkBlueBackground,
+  FALLBACK_LOGO_DATA_URI,
+  FaroWolfBadge,
+  SplashScreen
+} from './components/BrandAssets';
+import { SiteEditorPanel } from './components/SiteEditorPanel';
+import { CompletedServicesSection } from './components/CompletedServicesSection';
+import { PostServiceReviewForm } from './components/PostServiceReviewForm';
+
+const WASH_STEPS = [
+  {
+    step: 1,
+    title: 'Check-in & Inspeção',
+    desc: 'Checklist fotográfico de entrada e proteção de itens internos.',
+    icon: ShieldCheck
+  },
+  {
+    step: 2,
+    title: 'Pré-lavagem Snow Foam',
+    desc: 'Aplicação de espuma ativa para dissolver sujeira sem atrito.',
+    icon: Droplets
+  },
+  {
+    step: 3,
+    title: 'Lavagem & Detalhamento',
+    desc: 'Esfregação técnica com luva de microfibra, pincéis e acabamento.',
+    icon: Sparkles
+  },
+  {
+    step: 4,
+    title: 'Acabamento & Secagem',
+    desc: 'Secagem cuidadosa, aplicação de cera protetora e condicionamento.',
+    icon: Zap
+  },
+  {
+    step: 5,
+    title: 'Pronto para Retirada!',
+    desc: 'Inspeção final de qualidade aprovada. Seu veículo está brilhando!',
+    icon: CheckCircle2
+  }
+];
+
+const getNext7Days = () => {
+  const days = [];
+  const weekDays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+  const today = new Date();
+
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(today);
+    d.setDate(today.getDate() + i);
+    days.push({
+      fullDate: d.toISOString().split('T')[0],
+      dayName: i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : weekDays[d.getDay()],
+      dayNumber: String(d.getDate()).padStart(2, '0'),
+      month: months[d.getMonth()]
+    });
+  }
+  return days;
+};
+
+export default function App() {
+  const daysList = useMemo(() => getNext7Days(), []);
+  const [siteConfig, setSiteConfig] = useState<SiteConfig>(() =>
+    loadStoredConfig(DEFAULT_SITE_CONFIG)
+  );
+
+  // Tela de Abertura (Splash Screen)
+  const [showSplash, setShowSplash] = useState<boolean>(siteConfig.appearance.showSplashOnLoad);
+  const [splashExiting, setSplashExiting] = useState(false);
+  const [splashProgress, setSplashProgress] = useState(0);
+
+  // Navegação e UI
+  const [activeTab, setActiveTab] = useState<NavTab>('inicio');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showSiteEditor, setShowSiteEditor] = useState(true);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
+  // Categorias Carro / Moto na Home e no Catálogo
+  const [homeCategory, setHomeCategory] = useState<ServiceCategory>('carro');
+  const [catalogCategory, setCatalogCategory] = useState<ServiceCategory>('carro');
+  const [selectedVehicleType, setSelectedVehicleType] = useState<VehicleTypeId>('hatch');
+
+  const logoUrl = sanitizeImageSrc(siteConfig.appearance.logoPath, FALLBACK_LOGO_DATA_URI);
+
+  useEffect(() => {
+    document.title = `${siteConfig.business.nameFirst} ${siteConfig.business.nameHighlight} | Estética Automotiva`;
+
+    const applyFavicon = (hrefUrl: string, mimeType = 'image/png') => {
+      let iconLink = document.querySelector("link[rel~='icon']") as HTMLLinkElement | null;
+      if (!iconLink) {
+        iconLink = document.createElement('link');
+        iconLink.rel = 'icon';
+        document.head.appendChild(iconLink);
+      }
+      iconLink.type = mimeType;
+      iconLink.href = hrefUrl;
+
+      let appleLink = document.querySelector("link[rel='apple-touch-icon']") as HTMLLinkElement | null;
+      if (!appleLink) {
+        appleLink = document.createElement('link');
+        appleLink.rel = 'apple-touch-icon';
+        document.head.appendChild(appleLink);
+      }
+      appleLink.href = hrefUrl;
+    };
+
+    const testImg = new Image();
+    testImg.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 64;
+        canvas.height = 64;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          applyFavicon(logoUrl, 'image/png');
+          return;
+        }
+        ctx.clearRect(0, 0, 64, 64);
+
+        const imgW = testImg.naturalWidth || testImg.width;
+        const imgH = testImg.naturalHeight || testImg.height;
+        const scale = Math.min(64 / imgW, 64 / imgH);
+        const w = imgW * scale;
+        const h = imgH * scale;
+        ctx.drawImage(testImg, (64 - w) / 2, (64 - h) / 2, w, h);
+        applyFavicon(canvas.toDataURL('image/png'), 'image/png');
+      } catch {
+        applyFavicon(logoUrl, 'image/png');
+      }
+    };
+    testImg.onerror = () => {
+      applyFavicon(FALLBACK_LOGO_DATA_URI, 'image/svg+xml');
+    };
+    testImg.src = logoUrl;
+  }, [logoUrl, siteConfig.business.nameFirst, siteConfig.business.nameHighlight]);
+
+  const handleDismissSplash = () => {
+    setSplashExiting(true);
+    setTimeout(() => {
+      setShowSplash(false);
+    }, 550);
+  };
+
+  useEffect(() => {
+    if (!showSplash) return;
+
+    const duration = Math.max(1200, siteConfig.appearance.splashDurationMs);
+    const intervalMs = Math.max(40, Math.floor(duration / 25));
+
+    const progressTimer = setInterval(() => {
+      setSplashProgress((prev) => {
+        if (prev >= 100) {
+          clearInterval(progressTimer);
+          return 100;
+        }
+        return Math.min(100, prev + 4);
+      });
+    }, intervalMs);
+
+    const exitTimer = setTimeout(() => {
+      handleDismissSplash();
+    }, duration);
+
+    return () => {
+      clearInterval(progressTimer);
+      clearTimeout(exitTimer);
+    };
+  }, [showSplash, siteConfig.appearance.splashDurationMs]);
+
+  // Estado do Agendamento
+  const [bookingStep, setBookingStep] = useState(1);
+  const [bookingData, setBookingData] = useState({
+    category: 'carro' as ServiceCategory,
+    vehicleType: 'hatch' as VehicleTypeId,
+    vehicleModel: '',
+    plate: '',
+    serviceId: '',
+    date: daysList[0].fullDate,
+    time: siteConfig.timeSlots.find((t) => !t.busy)?.time ?? '08:00',
+    customerName: '',
+    customerPhone: ''
+  });
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+
+  // Pedidos & Fidelidade persistidos (iniciam vazios — sem dados fictícios)
+  const [orders, setOrders] = useState<WashOrder[]>(() => loadStoredOrders([]));
+  const [loyaltyStamps, setLoyaltyStamps] = useState<number>(() =>
+    loadLoyaltyStamps(0, siteConfig.business.loyaltyGoal)
+  );
+
+  useEffect(() => {
+    saveStoredOrders(orders);
+  }, [orders]);
+
+  useEffect(() => {
+    saveLoyaltyStamps(loyaltyStamps);
+  }, [loyaltyStamps]);
+
+  // Mantém serviceId sincronizado quando ADM cadastra o primeiro serviço
+  useEffect(() => {
+    const valid = siteConfig.services.some(
+      (s) => s.id === bookingData.serviceId && s.category === bookingData.category
+    );
+    if (!valid) {
+      const firstMatch = siteConfig.services.find((s) => s.category === bookingData.category);
+      if (firstMatch) {
+        setBookingData((prev) => ({ ...prev, serviceId: firstMatch.id }));
+      }
+    }
+  }, [siteConfig.services, bookingData.category, bookingData.serviceId]);
+
+  // Estado da Tela de Acompanhamento
+  const [trackQuery, setTrackQuery] = useState('');
+  const [trackedOrderCode, setTrackedOrderCode] = useState(orders[0]?.code ?? '');
+
+  // Estado do Pagamento na Finalização do Agendamento
+  const [selectedOrderForPayment, setSelectedOrderForPayment] = useState<WashOrder | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<'pix' | 'pickup'>('pix');
+  const [copiedPix, setCopiedPix] = useState(false);
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+
+  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => {
+      setToast(null);
+    }, 4000);
+  };
+
+  const calculatePrice = (vType: VehicleTypeId, sId: string): number => {
+    const vehicle =
+      siteConfig.vehicleTypes.find((v) => v.id === vType) || siteConfig.vehicleTypes[0];
+    const service = siteConfig.services.find((s) => s.id === sId);
+    if (!service || !vehicle) return 0;
+    return Math.round(service.basePrice * vehicle.multiplier);
+  };
+
+  const handleSwitchCatalogCategory = (cat: ServiceCategory) => {
+    setCatalogCategory(cat);
+    const firstVehicle = siteConfig.vehicleTypes.find((v) => v.category === cat);
+    if (firstVehicle) {
+      setSelectedVehicleType(firstVehicle.id);
+    }
+  };
+
+  const handleSwitchBookingCategory = (cat: ServiceCategory) => {
+    const firstVehicle = siteConfig.vehicleTypes.find((v) => v.category === cat);
+    const defaultService =
+      siteConfig.services.find((s) => s.category === cat && s.popular) ||
+      siteConfig.services.find((s) => s.category === cat);
+
+    setBookingData((prev) => ({
+      ...prev,
+      category: cat,
+      vehicleType: firstVehicle ? firstVehicle.id : prev.vehicleType,
+      serviceId: defaultService ? defaultService.id : ''
+    }));
+  };
+
+  const handleSelectServiceFromCatalog = (
+    serviceId: string,
+    category: ServiceCategory,
+    vehicleType?: VehicleTypeId
+  ) => {
+    const defaultVehicle =
+      vehicleType ||
+      siteConfig.vehicleTypes.find((v) => v.category === category)?.id ||
+      'hatch';
+
+    setBookingData((prev) => ({
+      ...prev,
+      category,
+      vehicleType: defaultVehicle,
+      serviceId
+    }));
+    setBookingStep(1);
+    setActiveTab('agendar');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleNextBookingStep = () => {
+    const errors: Record<string, string> = {};
+    if (bookingStep === 1) {
+      const selectedService = siteConfig.services.find((s) => s.id === bookingData.serviceId);
+      if (!selectedService) {
+        errors.serviceId = 'Nenhum serviço cadastrado pelo ADM para esta categoria ainda.';
+      }
+      if (!bookingData.vehicleModel.trim()) {
+        errors.vehicleModel =
+          bookingData.category === 'moto'
+            ? 'Informe o modelo da moto'
+            : 'Informe o modelo do carro';
+      }
+      const cleanPlate = bookingData.plate.replace(/[^A-Za-z0-9]/g, '');
+      if (cleanPlate.length < 7) {
+        errors.plate = 'Informe uma placa válida (ex: ABC-1D23)';
+      }
+    } else if (bookingStep === 2) {
+      if (!bookingData.date) errors.date = 'Selecione uma data';
+      if (!bookingData.time) errors.time = 'Selecione um horário';
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFormErrors(errors);
+      return;
+    }
+
+    setFormErrors({});
+    setBookingStep((prev) => prev + 1);
+  };
+
+  const handleConfirmBooking = (e: React.FormEvent) => {
+    e.preventDefault();
+    const errors: Record<string, string> = {};
+    if (!bookingData.customerName.trim()) {
+      errors.customerName = 'Informe seu nome completo';
+    }
+    if (bookingData.customerPhone.replace(/\D/g, '').length < 10) {
+      errors.customerPhone = 'Informe um WhatsApp válido com DDD';
+    }
+
+    const serviceObj = siteConfig.services.find((s) => s.id === bookingData.serviceId);
+    if (!serviceObj) {
+      showToast('Cadastre ao menos um serviço no Painel ADM antes de confirmar.', 'error');
+      return;
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFormErrors(errors);
+      return;
+    }
+
+    setFormErrors({});
+    const newCode = generateOrderCode();
+    const finalPrice = calculatePrice(bookingData.vehicleType, bookingData.serviceId);
+
+    const now = new Date();
+    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+    const newOrder: WashOrder = {
+      code: newCode,
+      category: bookingData.category,
+      customerName: bookingData.customerName.trim(),
+      customerPhone: bookingData.customerPhone.trim(),
+      vehicleType: bookingData.vehicleType,
+      vehicleModel: bookingData.vehicleModel.trim(),
+      plate: bookingData.plate.trim().toUpperCase(),
+      serviceName: serviceObj.name,
+      addons: [],
+      date: bookingData.date,
+      time: bookingData.time,
+      totalPrice: finalPrice,
+      currentStep: 1,
+      timestamps: { 1: timeStr, 2: null, 3: null, 4: null, 5: null },
+      paymentStatus: 'pending',
+      paymentMethod: 'Aguardando Pagamento'
+    };
+
+    setOrders((prev) => [newOrder, ...prev]);
+    setTrackedOrderCode(newCode);
+    setTrackQuery(newCode);
+    setSelectedOrderForPayment(newOrder);
+    setPaymentMethod(siteConfig.business.pixKey.trim() ? 'pix' : 'pickup');
+    showToast(`Agendamento confirmado! Código ${newCode} gerado com sucesso.`);
+    setBookingStep(4);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSearchOrder = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = trackQuery.trim().toUpperCase();
+    const found = orders.find(
+      (o) =>
+        o.code.toUpperCase() === q ||
+        o.plate.replace('-', '').toUpperCase() === q.replace('-', '')
+    );
+    if (found) {
+      setTrackedOrderCode(found.code);
+      showToast(`Veículo ${found.vehicleModel} (${found.plate}) localizado!`);
+    } else {
+      showToast('Nenhum agendamento encontrado com este código ou placa.', 'error');
+    }
+  };
+
+  const handleAdvanceWashStep = (orderCode: string) => {
+    const now = new Date();
+    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+    setOrders((prev) =>
+      prev.map((order) => {
+        if (order.code === orderCode && order.currentStep < 5) {
+          const nextStep = order.currentStep + 1;
+          if (nextStep === 5) {
+            setLoyaltyStamps((s) => Math.min(siteConfig.business.loyaltyGoal, s + 1));
+            showToast(
+              `Serviço concluído! ${order.vehicleModel} está pronto para retirada e liberado para relato do cliente!`
+            );
+          } else {
+            showToast(`Status atualizado: ${WASH_STEPS[nextStep - 1].title}`);
+          }
+          return {
+            ...order,
+            currentStep: nextStep,
+            timestamps: {
+              ...order.timestamps,
+              [nextStep]: timeStr
+            }
+          };
+        }
+        return order;
+      })
+    );
+  };
+
+  const handleConfirmPayment = (methodLabel: string) => {
+    const targetOrder =
+      selectedOrderForPayment || orders.find((o) => o.paymentStatus === 'pending') || orders[0];
+    if (!targetOrder) return;
+
+    setIsProcessingPayment(true);
+    setTimeout(() => {
+      const nextStatus = methodLabel === 'Pagar na Retirada' ? 'on_pickup' : 'paid';
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.code === targetOrder.code
+            ? { ...o, paymentStatus: nextStatus, paymentMethod: methodLabel }
+            : o
+        )
+      );
+      setSelectedOrderForPayment((prev) =>
+        prev && prev.code === targetOrder.code
+          ? { ...prev, paymentStatus: nextStatus, paymentMethod: methodLabel }
+          : prev
+      );
+      setIsProcessingPayment(false);
+      showToast(
+        methodLabel === 'Pagar na Retirada'
+          ? 'Reserva confirmada! Pagamento será realizado na retirada.'
+          : 'Pagamento PIX aprovado! Comprovante gerado.'
+      );
+    }, 700);
+  };
+
+  // Cliente publica relato após o serviço (sem necessidade do ADM)
+  const handleSubmitClientReview = (post: CompletedServicePost) => {
+    const updatedConfig: SiteConfig = {
+      ...siteConfig,
+      completedServices: [post, ...siteConfig.completedServices]
+    };
+    setSiteConfig(updatedConfig);
+    saveStoredConfig(updatedConfig);
+
+    setOrders((prev) =>
+      prev.map((order) =>
+        order.code === post.orderCode
+          ? { ...order, reviewed: true, tipAmount: post.tipAmount }
+          : order
+      )
+    );
+
+    showToast(
+      post.tipAmount > 0
+        ? `Relato publicado! Obrigado pela avaliação e pela gorjeta de R$ ${post.tipAmount},00!`
+        : 'Relato publicado com sucesso! Obrigado pela avaliação.'
+    );
+  };
+
+  const handleDeleteCompletedService = (id: string) => {
+    const updated: SiteConfig = {
+      ...siteConfig,
+      completedServices: siteConfig.completedServices.filter((p) => p.id !== id)
+    };
+    setSiteConfig(updated);
+    saveStoredConfig(updated);
+    showToast('Registro removido da galeria.');
+  };
+
+  const activeTrackedOrder = orders.find((o) => o.code === trackedOrderCode) || orders[0] || null;
+  const eligibleReviewOrders = useMemo(
+    () => orders.filter((o) => o.currentStep === 5 && !o.reviewed),
+    [orders]
+  );
+
+  const activePaymentOrder =
+    orders.find((o) => o.code === selectedOrderForPayment?.code) ||
+    orders.find((o) => o.paymentStatus === 'pending') ||
+    orders[0] ||
+    null;
+
+  const pixPayload = useMemo(() => {
+    if (!activePaymentOrder || !siteConfig.business.pixKey.trim()) return '';
+    return buildPixPayload({
+      pixKey: siteConfig.business.pixKey,
+      merchantName: siteConfig.business.pixMerchantName,
+      city: siteConfig.business.pixCity || 'BRASIL',
+      amount: activePaymentOrder.totalPrice,
+      txId: activePaymentOrder.code
+    });
+  }, [activePaymentOrder, siteConfig.business]);
+
+  const copyPixCode = () => {
+    if (!pixPayload) return;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(pixPayload).catch(() => {});
+    }
+    setCopiedPix(true);
+    showToast('Código PIX Copia e Cola copiado para a área de transferência!');
+    setTimeout(() => setCopiedPix(false), 3000);
+  };
+
+  const handleSaveSiteConfig = (updated: SiteConfig) => {
+    setSiteConfig(updated);
+    saveStoredConfig(updated);
+    showToast('Configurações do site atualizadas com sucesso!');
+  };
+
+  const handleResetSiteConfig = () => {
+    clearStoredConfig();
+    setSiteConfig(DEFAULT_SITE_CONFIG);
+    setOrders([]);
+    setLoyaltyStamps(0);
+    showToast('Todos os dados foram limpos.');
+  };
+
+  const navItems: { id: NavTab; label: string }[] = [
+    { id: 'inicio', label: 'Início' },
+    { id: 'servicos', label: 'Carros & Motos' },
+    { id: 'feitos', label: 'Serviços Feitos' },
+    { id: 'agendar', label: 'Agendar' },
+    { id: 'acompanhar', label: 'Acompanhar' },
+    { id: 'painel', label: 'Painel & Editor' }
+  ];
+
+  const handleSelectNavTab = (tabId: NavTab) => {
+    if (tabId === 'agendar' && bookingStep === 4) {
+      setBookingStep(1);
+    }
+    setActiveTab(tabId);
+  };
+
+  const homeServices = siteConfig.services.filter((s) => s.category === homeCategory);
+  const catalogVehicleTypes = siteConfig.vehicleTypes.filter(
+    (v) => v.category === catalogCategory
+  );
+  const catalogServices = siteConfig.services.filter((s) => s.category === catalogCategory);
+  const bookingVehicleTypes = siteConfig.vehicleTypes.filter(
+    (v) => v.category === bookingData.category
+  );
+  const bookingServices = siteConfig.services.filter(
+    (s) => s.category === bookingData.category
+  );
+
+  const carroServices = siteConfig.services.filter((s) => s.category === 'carro');
+  const motoServices = siteConfig.services.filter((s) => s.category === 'moto');
+
+  const whatsappStatusUrl =
+    activeTrackedOrder && siteConfig.business.whatsappDigits
+      ? `https://wa.me/${siteConfig.business.whatsappDigits}?text=${encodeURIComponent(
+          `Olá! Gostaria de acompanhar meu pedido ${activeTrackedOrder.code} (${activeTrackedOrder.vehicleModel} - ${activeTrackedOrder.plate}). Status atual: ${
+            WASH_STEPS[activeTrackedOrder.currentStep - 1].title
+          }.`
+        )}`
+      : '#';
+
+  const averageRatingFromPosts = useMemo(() => {
+    if (siteConfig.completedServices.length === 0) return null;
+    const sum = siteConfig.completedServices.reduce((acc, p) => acc + p.rating, 0);
+    return (sum / siteConfig.completedServices.length).toFixed(1);
+  }, [siteConfig.completedServices]);
+
+  return (
+    <div className="relative min-h-screen bg-[#020408] text-slate-100 font-sans selection:bg-[#0077FF] selection:text-white flex flex-col overflow-x-hidden">
+      {/* ==================== FUNDO FIXO ESCURO & AZUL ==================== */}
+      <DarkBlueBackground
+        imageUrl={logoUrl}
+        opacity={siteConfig.appearance.backgroundOpacity}
+      />
+
+      {/* ==================== TELA DE ABERTURA ==================== */}
+      {showSplash && (
+        <SplashScreen
+          logoUrl={logoUrl}
+          nameFirst={siteConfig.business.nameFirst}
+          nameHighlight={siteConfig.business.nameHighlight}
+          badgeText={siteConfig.business.heroBadge}
+          progress={splashProgress}
+          exiting={splashExiting}
+          onDismiss={handleDismissSplash}
+        />
+      )}
+
+      {/* NOTIFICAÇÃO TOAST */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 animate-bounce">
+          <div
+            className={`flex items-center gap-3 px-5 py-3.5 rounded-xl border shadow-2xl backdrop-blur-md ${
+              toast.type === 'error'
+                ? 'bg-slate-950/95 border-red-500/70 text-red-200'
+                : 'bg-[#060B14]/95 border-[#00D4FF]/70 text-white shadow-[0_0_25px_rgba(0,180,255,0.3)]'
+            }`}
+          >
+            {toast.type === 'error' ? (
+              <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-5 h-5 text-[#00D4FF] shrink-0" />
+            )}
+            <span className="text-sm font-medium">{toast.message}</span>
+          </div>
+        </div>
+      )}
+
+      {/* NAVBAR FIXA */}
+      <header className="sticky top-0 z-40 bg-[#020408]/85 backdrop-blur-xl border-b border-blue-950/80">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('inicio')}
+            className="flex items-center gap-3 text-left focus:outline-none group cursor-pointer shrink-0"
+          >
+            <FaroWolfBadge src={logoUrl} size="sm" />
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="font-black text-lg sm:text-xl tracking-wider uppercase bg-gradient-to-r from-white via-sky-100 to-[#00D4FF] bg-clip-text text-transparent">
+                  {siteConfig.business.nameFirst}
+                </span>
+              </div>
+              <span className="block text-xs font-extrabold tracking-[0.22em] text-[#0088FF] uppercase -mt-1">
+                {siteConfig.business.nameHighlight}
+              </span>
+            </div>
+          </button>
+
+          <nav className="hidden xl:flex items-center gap-1 bg-[#060B14]/90 p-1.5 rounded-full border border-blue-950">
+            {navItems.map((item) => {
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  type="button"
+                  key={item.id}
+                  onClick={() => handleSelectNavTab(item.id)}
+                  className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer whitespace-nowrap ${
+                    isActive
+                      ? 'bg-gradient-to-r from-[#0055FF] to-[#0088FF] text-white shadow-[0_0_18px_rgba(0,119,255,0.55)]'
+                      : 'text-slate-400 hover:text-white hover:bg-blue-950/50'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setBookingStep(1);
+                setActiveTab('agendar');
+              }}
+              className="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] hover:brightness-110 transition-all shadow-[0_0_22px_rgba(0,180,255,0.4)] cursor-pointer"
+            >
+              <Zap className="w-4 h-4 fill-current" />
+              Agendar Agora
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              className="xl:hidden p-2.5 rounded-xl bg-[#060B14] border border-blue-950 text-slate-300 hover:text-white cursor-pointer"
+              aria-label="Abrir menu"
+            >
+              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            </button>
+          </div>
+        </div>
+
+        {mobileMenuOpen && (
+          <div className="xl:hidden bg-[#060B14] border-b border-blue-950 px-4 pt-3 pb-5 space-y-2">
+            {navItems.map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                onClick={() => {
+                  handleSelectNavTab(item.id);
+                  setMobileMenuOpen(false);
+                }}
+                className={`w-full text-left px-4 py-3 rounded-xl font-semibold text-sm flex items-center justify-between ${
+                  activeTab === item.id
+                    ? 'bg-[#0066FF]/20 text-[#00D4FF] border border-[#0088FF]/40'
+                    : 'text-slate-300 hover:bg-blue-950/40'
+                }`}
+              >
+                {item.label}
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                setBookingStep(1);
+                setActiveTab('agendar');
+                setMobileMenuOpen(false);
+              }}
+              className="w-full mt-2 py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] flex items-center justify-center gap-2"
+            >
+              <Zap className="w-4 h-4 fill-current" />
+              Agendar Agora
+            </button>
+          </div>
+        )}
+      </header>
+
+      {/* CONTEÚDO PRINCIPAL */}
+      <main className="relative z-10 flex-1">
+        {/* ==================== SEÇÃO: INÍCIO ==================== */}
+        {activeTab === 'inicio' && (
+          <div>
+            <section className="relative overflow-hidden pt-12 pb-20 lg:pt-20 lg:pb-28 border-b border-blue-950/70">
+              <div className="absolute top-0 left-1/4 w-96 h-96 bg-[#0066FF]/20 rounded-full blur-[130px] pointer-events-none" />
+              <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-[#00D4FF]/15 rounded-full blur-[130px] pointer-events-none" />
+
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+                <div className="grid lg:grid-cols-12 gap-12 items-center">
+                  <div className="lg:col-span-7 space-y-6 text-center lg:text-left">
+                    <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#060B14]/90 border border-[#0088FF]/50 text-[#00D4FF] text-xs font-bold uppercase tracking-wider shadow-[0_0_18px_rgba(0,119,255,0.25)]">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      {siteConfig.business.heroBadge}
+                    </div>
+
+                    <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.1] text-white">
+                      {siteConfig.business.heroTitlePrefix}{' '}
+                      <span className="bg-gradient-to-r from-[#0066FF] via-[#0099FF] to-[#00D4FF] bg-clip-text text-transparent">
+                        {siteConfig.business.heroTitleHighlight}
+                      </span>{' '}
+                      {siteConfig.business.heroTitleSuffix}
+                    </h1>
+
+                    <p className="text-slate-300 text-base sm:text-lg max-w-2xl mx-auto lg:mx-0 leading-relaxed">
+                      No{' '}
+                      <strong className="text-white">
+                        {siteConfig.business.nameFirst} {siteConfig.business.nameHighlight}
+                      </strong>
+                      , {siteConfig.business.heroDescription}
+                    </p>
+
+                    <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBookingStep(1);
+                          setActiveTab('agendar');
+                        }}
+                        className="w-full sm:w-auto px-8 py-4 rounded-xl font-extrabold text-base bg-gradient-to-r from-[#0055FF] to-[#0099FF] hover:from-[#0077FF] hover:to-[#00D4FF] hover:text-[#020408] text-white transition-all shadow-[0_0_32px_rgba(0,119,255,0.5)] flex items-center justify-center gap-2.5 cursor-pointer"
+                      >
+                        <Calendar className="w-5 h-5" />
+                        Agendar Carro ou Moto
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('feitos')}
+                        className="w-full sm:w-auto px-8 py-4 rounded-xl font-bold text-base bg-[#060B14]/90 hover:bg-[#0A1220] text-white border border-blue-900/70 hover:border-[#00D4FF]/60 transition-all flex items-center justify-center gap-2.5 cursor-pointer"
+                      >
+                        <Camera className="w-5 h-5 text-[#00D4FF]" />
+                        Ver Serviços Feitos
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-4 pt-6 border-t border-blue-950/80 max-w-xl mx-auto lg:mx-0">
+                      <div>
+                        <div className="flex items-center justify-center lg:justify-start gap-1 text-2xl sm:text-3xl font-black text-white">
+                          {averageRatingFromPosts ?? siteConfig.business.ratingScore}{' '}
+                          <Star className="w-5 h-5 text-[#00D4FF] fill-[#00D4FF]" />
+                        </div>
+                        <p className="text-xs sm:text-sm text-slate-400 mt-0.5">Avaliação média</p>
+                      </div>
+                      <div>
+                        <div className="text-2xl sm:text-3xl font-black text-white">
+                          {siteConfig.business.carsServed || siteConfig.completedServices.length}
+                        </div>
+                        <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
+                          Veículos atendidos
+                        </p>
+                      </div>
+                      <div>
+                        <div className="text-2xl sm:text-3xl font-black text-[#00D4FF]">100%</div>
+                        <p className="text-xs sm:text-sm text-slate-400 mt-0.5">Hora marcada</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Card Oficial */}
+                  <div className="lg:col-span-5">
+                    <div className="relative bg-gradient-to-b from-[#0A1222]/90 to-[#04070E]/95 backdrop-blur-xl rounded-3xl p-6 sm:p-8 border border-blue-900/60 shadow-[0_0_55px_rgba(0,102,255,0.28)]">
+                      <div className="absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#00D4FF] to-transparent" />
+
+                      <div className="flex flex-col items-center text-center">
+                        <FaroWolfBadge src={logoUrl} size="lg" />
+                        <h2 className="mt-4 text-2xl font-black tracking-wide uppercase text-white">
+                          {siteConfig.business.nameFirst}{' '}
+                          <span className="text-[#00D4FF]">{siteConfig.business.nameHighlight}</span>
+                        </h2>
+                        <p className="text-xs uppercase tracking-[0.2em] text-slate-400 mt-1">
+                          {siteConfig.business.subtitle}
+                        </p>
+                      </div>
+
+                      {activeTrackedOrder ? (
+                        <div className="mt-6 bg-[#020408]/90 rounded-2xl p-4 border border-blue-950">
+                          <div className="flex items-center justify-between text-xs mb-3">
+                            <span className="flex items-center gap-1.5 font-bold text-[#00D4FF]">
+                              <span className="w-2 h-2 rounded-full bg-[#00D4FF] animate-ping" />
+                              BOX EM OPERAÇÃO
+                            </span>
+                            <span className="text-slate-400 font-mono">{activeTrackedOrder.code}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <div>
+                              <p className="text-sm font-bold text-white">
+                                {activeTrackedOrder.vehicleModel}
+                              </p>
+                              <p className="text-xs text-slate-400">
+                                Etapa {activeTrackedOrder.currentStep}:{' '}
+                                {WASH_STEPS[activeTrackedOrder.currentStep - 1].title}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab('acompanhar')}
+                              className="px-3 py-1.5 rounded-lg bg-[#0066FF]/20 text-[#00D4FF] border border-[#0088FF]/40 text-xs font-bold hover:bg-[#0077FF] hover:text-white transition cursor-pointer shrink-0"
+                            >
+                              Ver ao vivo
+                            </button>
+                          </div>
+                          <div className="w-full bg-slate-900 h-2 rounded-full mt-3 overflow-hidden">
+                            <div
+                              className="bg-gradient-to-r from-[#0055FF] to-[#00D4FF] h-full rounded-full transition-all duration-500"
+                              style={{ width: `${(activeTrackedOrder.currentStep / 5) * 100}%` }}
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="mt-6 bg-[#020408]/90 rounded-2xl p-4 border border-blue-950 text-center space-y-2">
+                          <p className="text-xs font-bold text-[#00D4FF] uppercase tracking-wider">
+                            Box Disponível
+                          </p>
+                          <p className="text-xs text-slate-400">
+                            Nenhum veículo em atendimento no momento.
+                          </p>
+                        </div>
+                      )}
+
+                      <div className="mt-5 grid grid-cols-2 gap-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSwitchCatalogCategory('carro');
+                            setActiveTab('servicos');
+                          }}
+                          className="p-3 rounded-xl bg-[#060B14] hover:bg-[#0A1324] border border-blue-950 text-left transition group cursor-pointer"
+                        >
+                          <Car className="w-5 h-5 text-[#00D4FF] mb-1.5 group-hover:scale-110 transition-transform" />
+                          <p className="text-xs font-bold text-white">Pacotes Carros</p>
+                          <p className="text-[11px] text-slate-400">
+                            {carroServices.length > 0
+                              ? `A partir de R$ ${Math.min(...carroServices.map((s) => s.basePrice))}`
+                              : 'Configurar no ADM'}
+                          </p>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSwitchCatalogCategory('moto');
+                            setActiveTab('servicos');
+                          }}
+                          className="p-3 rounded-xl bg-[#060B14] hover:bg-[#0A1324] border border-blue-950 text-left transition group cursor-pointer"
+                        >
+                          <Bike className="w-5 h-5 text-[#0088FF] mb-1.5 group-hover:scale-110 transition-transform" />
+                          <p className="text-xs font-bold text-white">Pacotes Motos</p>
+                          <p className="text-[11px] text-slate-400">
+                            {motoServices.length > 0
+                              ? `A partir de R$ ${Math.min(...motoServices.map((s) => s.basePrice))}`
+                              : 'Configurar no ADM'}
+                          </p>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* RESUMO DE SERVIÇOS POR CATEGORIA (CARROS & MOTOS) */}
+            <section className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-8 gap-4">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-widest text-[#00D4FF]">
+                    Nossos Pacotes
+                  </span>
+                  <h2 className="text-3xl font-black text-white mt-1">
+                    Lavagem técnica para Carros & Motos
+                  </h2>
+                </div>
+
+                <div className="inline-flex p-1 rounded-full bg-[#060B14] border border-blue-950 self-start sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={() => setHomeCategory('carro')}
+                    className={`px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                      homeCategory === 'carro'
+                        ? 'bg-gradient-to-r from-[#0055FF] to-[#0088FF] text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <Car className="w-4 h-4" />
+                    Carros
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHomeCategory('moto')}
+                    className={`px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                      homeCategory === 'moto'
+                        ? 'bg-gradient-to-r from-[#0055FF] to-[#0088FF] text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <Bike className="w-4 h-4" />
+                    Motos
+                  </button>
+                </div>
+              </div>
+
+              {homeServices.length === 0 ? (
+                <div className="bg-[#060B14]/90 rounded-3xl p-8 border border-blue-950 text-center space-y-4">
+                  <p className="text-sm text-slate-300">
+                    Nenhum pacote de{' '}
+                    <strong className="text-[#00D4FF]">
+                      {homeCategory === 'moto' ? 'Motos' : 'Carros'}
+                    </strong>{' '}
+                    cadastrado ainda.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowSiteEditor(true);
+                      setActiveTab('painel');
+                    }}
+                    className="px-5 py-2.5 rounded-xl bg-[#0066FF] hover:bg-[#0088FF] text-white text-xs font-bold cursor-pointer"
+                  >
+                    Cadastrar Serviços no Painel ADM
+                  </button>
+                </div>
+              ) : (
+                <div
+                  className={`grid gap-6 ${
+                    homeServices.length === 3
+                      ? 'md:grid-cols-3'
+                      : 'md:grid-cols-2 lg:grid-cols-4'
+                  }`}
+                >
+                  {homeServices.map((service) => (
+                    <div
+                      key={service.id}
+                      className={`relative rounded-2xl p-6 flex flex-col justify-between transition-all hover:-translate-y-1 backdrop-blur-md ${
+                        service.popular
+                          ? 'bg-gradient-to-b from-[#0B1730]/95 to-[#060B14]/95 border-2 border-[#0088FF] shadow-[0_0_32px_rgba(0,119,255,0.28)]'
+                          : 'bg-[#060B14]/90 border border-blue-950 hover:border-blue-800/70'
+                      }`}
+                    >
+                      {service.popular && (
+                        <span className="absolute -top-3 right-4 px-3 py-0.5 rounded-full text-[11px] font-extrabold uppercase bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408]">
+                          Mais Pedido
+                        </span>
+                      )}
+                      <div>
+                        <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
+                          <span className="flex items-center gap-1">
+                            <Clock className="w-3.5 h-3.5 text-[#00D4FF]" />
+                            {service.duration}
+                          </span>
+                          <span className="uppercase text-[10px] font-bold text-[#00D4FF]">
+                            {service.category === 'moto' ? 'Moto' : 'Carro'}
+                          </span>
+                        </div>
+                        <h3 className="text-lg font-bold text-white">{service.name}</h3>
+                        <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
+                          {service.description}
+                        </p>
+                        <div className="mt-4 pt-4 border-t border-blue-950/80">
+                          <span className="text-xs text-slate-400">A partir de</span>
+                          <div className="text-2xl font-black text-white">
+                            R$ {service.basePrice}
+                            <span className="text-xs font-normal text-slate-400">,00</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleSelectServiceFromCatalog(service.id, service.category)
+                        }
+                        className="mt-6 w-full py-2.5 rounded-xl font-bold text-sm bg-[#0A1324] hover:bg-[#0077FF] border border-blue-900/50 text-white transition-colors cursor-pointer"
+                      >
+                        Agendar Este
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* DESTAQUE DE SERVIÇOS FEITOS (SOMENTE RELATOS REAIS PÓS-SERVIÇO) */}
+            <section className="py-16 bg-[#03060C]/80 backdrop-blur-md border-t border-blue-950/70">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-10 gap-4">
+                  <div>
+                    <span className="text-xs font-bold uppercase tracking-widest text-[#00D4FF]">
+                      Avaliações Pós-Serviço
+                    </span>
+                    <h2 className="text-3xl font-black text-white mt-1">
+                      Serviços Feitos & Relatos Reais
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('feitos')}
+                    className="inline-flex items-center gap-1.5 text-sm font-bold text-[#00D4FF] hover:underline cursor-pointer"
+                  >
+                    Ver relatos completos
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {siteConfig.completedServices.length === 0 ? (
+                  <div className="bg-[#060B14]/90 rounded-2xl p-8 border border-blue-950 text-center text-sm text-slate-400">
+                    Nenhum relato publicado ainda. Após a conclusão do serviço, o próprio cliente pode deixar sua avaliação, foto e gorjeta opcional.
+                  </div>
+                ) : (
+                  <div className="grid md:grid-cols-3 gap-6">
+                    {siteConfig.completedServices.slice(0, 3).map((post) => (
+                      <div
+                        key={post.id}
+                        className="bg-[#060B14]/95 rounded-2xl border border-blue-950 overflow-hidden flex flex-col justify-between"
+                      >
+                        <div>
+                          <div className="relative aspect-[16/10] bg-[#020408]">
+                            <img
+                              src={sanitizeImageSrc(post.imageUrl, logoUrl)}
+                              alt={post.vehicleModel}
+                              className="w-full h-full object-cover"
+                            />
+                            <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#020408]/90 border border-[#00D4FF]/50 text-[#00D4FF] text-[10px] font-extrabold uppercase">
+                              {post.category === 'moto' ? 'Moto' : 'Carro'}
+                            </span>
+                          </div>
+                          <div className="p-5 space-y-2.5">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-bold text-[#00D4FF]">{post.serviceName}</span>
+                              <span className="text-slate-500">{post.dateLabel}</span>
+                            </div>
+                            <h3 className="font-black text-white text-base">{post.vehicleModel}</h3>
+                            <p className="text-xs text-slate-300 leading-relaxed flex items-start gap-2">
+                              <MessageSquareQuote className="w-4 h-4 text-[#0088FF] shrink-0 mt-0.5" />
+                              <span>"{post.testimonial}"</span>
+                            </p>
+                          </div>
+                        </div>
+                        <div className="px-5 pb-4 pt-2 border-t border-blue-950/60 flex items-center justify-between text-xs">
+                          <span className="font-bold text-white">{post.customerName}</span>
+                          <div className="flex items-center gap-2">
+                            {post.tipAmount > 0 && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#00D4FF]">
+                                <HeartHandshake className="w-3 h-3" />
+                                R$ {post.tipAmount}
+                              </span>
+                            )}
+                            <div className="flex items-center gap-0.5 text-[#00D4FF]">
+                              {Array.from({ length: post.rating }).map((_, idx) => (
+                                <Star key={idx} className="w-3.5 h-3.5 fill-current" />
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* ==================== SEÇÃO: CATÁLOGO CARROS & MOTOS ==================== */}
+        {activeTab === 'servicos' && (
+          <section className="py-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="text-center max-w-3xl mx-auto mb-8">
+              <span className="text-xs font-bold uppercase tracking-widest text-[#00D4FF]">
+                Tabela Dinâmica por Categoria & Porte
+              </span>
+              <h1 className="text-3xl sm:text-4xl font-black text-white mt-2">
+                Serviços para Carros & Motos
+              </h1>
+              <p className="text-slate-300 text-sm sm:text-base mt-2">
+                Escolha a categoria abaixo e selecione o porte do veículo para visualizar os valores exatos.
+              </p>
+
+              <div className="mt-6 inline-flex p-1.5 rounded-2xl bg-[#060B14] border border-blue-950 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleSwitchCatalogCategory('carro')}
+                  className={`px-6 py-3 rounded-xl text-sm font-extrabold flex items-center gap-2 transition cursor-pointer ${
+                    catalogCategory === 'carro'
+                      ? 'bg-gradient-to-r from-[#0055FF] to-[#0088FF] text-white shadow-[0_0_20px_rgba(0,119,255,0.45)]'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Car className="w-5 h-5" />
+                  Categoria Carros
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchCatalogCategory('moto')}
+                  className={`px-6 py-3 rounded-xl text-sm font-extrabold flex items-center gap-2 transition cursor-pointer ${
+                    catalogCategory === 'moto'
+                      ? 'bg-gradient-to-r from-[#0055FF] to-[#0088FF] text-white shadow-[0_0_20px_rgba(0,119,255,0.45)]'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Bike className="w-5 h-5" />
+                  Categoria Motos
+                </button>
+              </div>
+            </div>
+
+            <div
+              className={`grid gap-3 sm:gap-4 mb-12 ${
+                catalogVehicleTypes.length === 3
+                  ? 'grid-cols-1 sm:grid-cols-3'
+                  : 'grid-cols-2 lg:grid-cols-4'
+              }`}
+            >
+              {catalogVehicleTypes.map((v) => {
+                const isSelected = selectedVehicleType === v.id;
+                const Icon = v.category === 'moto' ? Bike : Car;
+                return (
+                  <button
+                    type="button"
+                    key={v.id}
+                    onClick={() => setSelectedVehicleType(v.id)}
+                    className={`p-4 rounded-2xl border text-left transition-all cursor-pointer backdrop-blur-md ${
+                      isSelected
+                        ? 'bg-[#0A1730]/95 border-[#00D4FF] shadow-[0_0_24px_rgba(0,180,255,0.28)]'
+                        : 'bg-[#060B14]/90 border-blue-950 hover:border-blue-800'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1.5">
+                      <Icon
+                        className={`w-6 h-6 ${isSelected ? 'text-[#00D4FF]' : 'text-slate-400'}`}
+                      />
+                      {isSelected && <span className="w-2.5 h-2.5 rounded-full bg-[#00D4FF]" />}
+                    </div>
+                    <p className="font-bold text-white text-sm sm:text-base">{v.name}</p>
+                    <p className="text-xs text-slate-400 mt-0.5">{v.desc}</p>
+                  </button>
+                );
+              })}
+            </div>
+
+            {catalogServices.length === 0 ? (
+              <div className="bg-[#060B14]/90 rounded-3xl p-10 border border-blue-950 text-center space-y-4">
+                <p className="text-sm text-slate-300">
+                  Nenhum serviço de{' '}
+                  <strong className="text-[#00D4FF]">
+                    {catalogCategory === 'moto' ? 'Motos' : 'Carros'}
+                  </strong>{' '}
+                  cadastrado ainda.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSiteEditor(true);
+                    setActiveTab('painel');
+                  }}
+                  className="px-6 py-3 rounded-xl bg-[#0066FF] hover:bg-[#0088FF] text-white text-xs font-bold cursor-pointer"
+                >
+                  Adicionar Serviços no Painel ADM
+                </button>
+              </div>
+            ) : (
+              <div className="grid md:grid-cols-2 gap-6">
+                {catalogServices.map((service) => {
+                  const dynamicPrice = calculatePrice(selectedVehicleType, service.id);
+                  return (
+                    <div
+                      key={service.id}
+                      className={`relative rounded-3xl p-6 sm:p-8 flex flex-col justify-between transition-all backdrop-blur-md ${
+                        service.popular
+                          ? 'bg-gradient-to-br from-[#0B1730]/95 via-[#060B14]/95 to-[#04070E]/95 border-2 border-[#0088FF] shadow-[0_0_38px_rgba(0,119,255,0.28)]'
+                          : 'bg-[#060B14]/90 border border-blue-950'
+                      }`}
+                    >
+                      {service.popular && (
+                        <div className="absolute -top-3.5 right-6 px-4 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] shadow-lg">
+                          Mais Pedido
+                        </div>
+                      )}
+
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#020408] border border-blue-950 text-xs font-semibold text-[#00D4FF]">
+                            <Clock className="w-3.5 h-3.5" />
+                            Duração média: {service.duration}
+                          </span>
+                          <span className="text-xs font-semibold text-slate-400 uppercase">
+                            {siteConfig.vehicleTypes.find((v) => v.id === selectedVehicleType)?.name}
+                          </span>
+                        </div>
+
+                        <h3 className="text-2xl font-black text-white">{service.name}</h3>
+                        <p className="text-sm text-slate-400 mt-1.5">{service.description}</p>
+
+                        <ul className="mt-6 space-y-2.5">
+                          {service.features.map((feat, idx) => (
+                            <li key={idx} className="flex items-start gap-2.5 text-sm text-slate-200">
+                              <CheckCircle2 className="w-4 h-4 text-[#00D4FF] shrink-0 mt-0.5" />
+                              <span>{feat}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div className="mt-8 pt-6 border-t border-blue-950 flex items-center justify-between gap-4">
+                        <div>
+                          <span className="text-xs text-slate-400 block">Valor total</span>
+                          <span className="text-3xl font-black text-white">
+                            R$ {dynamicPrice}
+                            <span className="text-sm font-normal text-slate-400">,00</span>
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleSelectServiceFromCatalog(
+                              service.id,
+                              service.category,
+                              selectedVehicleType
+                            )
+                          }
+                          className="px-6 py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-[#0055FF] to-[#0088FF] hover:from-[#0077FF] hover:to-[#00D4FF] hover:text-[#020408] text-white transition-all shadow-[0_0_22px_rgba(0,119,255,0.4)] flex items-center gap-2 cursor-pointer"
+                        >
+                          Selecionar
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* ==================== SEÇÃO: SERVIÇOS FEITOS (RELATO PÓS-SERVIÇO) ==================== */}
+        {activeTab === 'feitos' && (
+          <CompletedServicesSection
+            posts={siteConfig.completedServices}
+            eligibleOrders={eligibleReviewOrders}
+            business={siteConfig.business}
+            fallbackImageUrl={logoUrl}
+            onSubmitClientReview={handleSubmitClientReview}
+            onDeletePost={handleDeleteCompletedService}
+            onNotify={showToast}
+          />
+        )}
+
+        {/* ==================== SEÇÃO: AGENDAMENTO ==================== */}
+        {activeTab === 'agendar' && (
+          <section className="py-12 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="mb-8">
+              <span className="text-xs font-bold uppercase tracking-widest text-[#00D4FF]">
+                {bookingStep === 4
+                  ? 'Agendamento Confirmado • Pagamento'
+                  : 'Reserva Sem Filas • Carros & Motos'}
+              </span>
+              <h1 className="text-3xl font-black text-white mt-1">
+                {bookingStep === 4 ? 'Finalizar Pagamento da Reserva' : 'Agendar Lavagem'}
+              </h1>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4 mb-8">
+              {[
+                { num: 1, title: 'Categoria & Serviço' },
+                { num: 2, title: 'Data & Horário' },
+                { num: 3, title: 'Seus Dados' },
+                { num: 4, title: 'Pagamento' }
+              ].map((s) => {
+                const active = bookingStep === s.num;
+                const done = bookingStep > s.num;
+                return (
+                  <div
+                    key={s.num}
+                    className={`p-3.5 rounded-2xl border flex items-center gap-3 transition-all backdrop-blur-md ${
+                      active
+                        ? 'bg-[#0A1730]/95 border-[#00D4FF] text-white'
+                        : done
+                        ? 'bg-[#060B14]/90 border-[#0088FF]/60 text-slate-200'
+                        : 'bg-[#060B14]/70 border-blue-950 text-slate-500'
+                    }`}
+                  >
+                    <div
+                      className={`w-8 h-8 rounded-full flex items-center justify-center font-black text-sm shrink-0 ${
+                        active
+                          ? 'bg-[#00D4FF] text-[#020408]'
+                          : done
+                          ? 'bg-[#0077FF] text-white'
+                          : 'bg-slate-900 text-slate-400'
+                      }`}
+                    >
+                      {done ? <Check className="w-4 h-4" /> : s.num}
+                    </div>
+                    <span className="text-xs sm:text-sm font-bold truncate">{s.title}</span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {bookingStep < 4 ? (
+              <div className="grid lg:grid-cols-12 gap-8">
+                <div className="lg:col-span-8 bg-[#060B14]/95 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-blue-950">
+                  {bookingStep === 1 && (
+                    <div className="space-y-6">
+                      <div>
+                        <label className="block text-sm font-bold text-white mb-3">
+                          1. Categoria do Veículo
+                        </label>
+                        <div className="grid grid-cols-2 gap-3">
+                          <button
+                            type="button"
+                            onClick={() => handleSwitchBookingCategory('carro')}
+                            className={`p-3.5 rounded-xl border flex items-center justify-center gap-2 font-bold text-sm transition cursor-pointer ${
+                              bookingData.category === 'carro'
+                                ? 'bg-gradient-to-r from-[#0055FF] to-[#0088FF] border-[#00D4FF] text-white shadow-[0_0_18px_rgba(0,119,255,0.4)]'
+                                : 'bg-[#020408] border-blue-950 text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            <Car className="w-5 h-5" />
+                            Carro
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSwitchBookingCategory('moto')}
+                            className={`p-3.5 rounded-xl border flex items-center justify-center gap-2 font-bold text-sm transition cursor-pointer ${
+                              bookingData.category === 'moto'
+                                ? 'bg-gradient-to-r from-[#0055FF] to-[#0088FF] border-[#00D4FF] text-white shadow-[0_0_18px_rgba(0,119,255,0.4)]'
+                                : 'bg-[#020408] border-blue-950 text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            <Bike className="w-5 h-5" />
+                            Moto
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-bold text-white mb-3">
+                          2. Porte {bookingData.category === 'moto' ? 'da Moto' : 'do Carro'}
+                        </label>
+                        <div
+                          className={`grid gap-2.5 ${
+                            bookingVehicleTypes.length === 3
+                              ? 'grid-cols-1 sm:grid-cols-3'
+                              : 'grid-cols-2 sm:grid-cols-4'
+                          }`}
+                        >
+                          {bookingVehicleTypes.map((v) => (
+                            <button
+                              type="button"
+                              key={v.id}
+                              onClick={() =>
+                                setBookingData((prev) => ({ ...prev, vehicleType: v.id }))
+                              }
+                              className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                                bookingData.vehicleType === v.id
+                                  ? 'bg-[#0A1730] border-[#00D4FF] text-white'
+                                  : 'bg-[#020408] border-blue-950 text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              <p className="font-bold text-xs sm:text-sm">{v.name.split('/')[0]}</p>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
+                            Modelo {bookingData.category === 'moto' ? 'da Moto' : 'do Carro'} *
+                          </label>
+                          <input
+                            type="text"
+                            placeholder={
+                              bookingData.category === 'moto'
+                                ? 'Informe o modelo da moto'
+                                : 'Informe o modelo do carro'
+                            }
+                            value={bookingData.vehicleModel}
+                            onChange={(e) =>
+                              setBookingData((prev) => ({ ...prev, vehicleModel: e.target.value }))
+                            }
+                            className="w-full px-4 py-3 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-white text-sm"
+                          />
+                          {formErrors.vehicleModel && (
+                            <p className="text-xs text-sky-400 mt-1">{formErrors.vehicleModel}</p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
+                            Placa do Veículo *
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={8}
+                            placeholder="ABC-1D23"
+                            value={bookingData.plate}
+                            onChange={(e) =>
+                              setBookingData((prev) => ({
+                                ...prev,
+                                plate: e.target.value.toUpperCase()
+                              }))
+                            }
+                            className="w-full px-4 py-3 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-white text-sm uppercase font-mono"
+                          />
+                          {formErrors.plate && (
+                            <p className="text-xs text-sky-400 mt-1">{formErrors.plate}</p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-bold text-white mb-3">
+                          3. Escolha o Pacote de Lavagem
+                        </label>
+                        {bookingServices.length === 0 ? (
+                          <div className="p-4 rounded-xl bg-[#020408] border border-blue-950 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-3">
+                            <span>
+                              Nenhum pacote cadastrado para{' '}
+                              <strong className="text-white">
+                                {bookingData.category === 'moto' ? 'Motos' : 'Carros'}
+                              </strong>
+                              .
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowSiteEditor(true);
+                                setActiveTab('painel');
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-[#0066FF] text-white font-bold cursor-pointer"
+                            >
+                              Cadastrar no Painel ADM
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="space-y-2.5">
+                            {bookingServices.map((s) => {
+                              const price = calculatePrice(bookingData.vehicleType, s.id);
+                              const selected = bookingData.serviceId === s.id;
+                              return (
+                                <button
+                                  type="button"
+                                  key={s.id}
+                                  onClick={() =>
+                                    setBookingData((prev) => ({ ...prev, serviceId: s.id }))
+                                  }
+                                  className={`w-full p-4 rounded-xl border text-left flex items-center justify-between transition cursor-pointer ${
+                                    selected
+                                      ? 'bg-[#0A1730] border-[#00D4FF]'
+                                      : 'bg-[#020408] border-blue-950 hover:border-blue-800'
+                                  }`}
+                                >
+                                  <div>
+                                    <div className="flex items-center gap-2">
+                                      <span className="font-bold text-white text-sm sm:text-base">
+                                        {s.name}
+                                      </span>
+                                      {s.popular && (
+                                        <span className="px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-[#0066FF] text-white">
+                                          Top
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-xs text-slate-400 mt-0.5">{s.duration}</p>
+                                  </div>
+                                  <span className="font-black text-lg text-[#00D4FF]">
+                                    R$ {price}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                        {formErrors.serviceId && (
+                          <p className="text-xs text-sky-400 mt-1">{formErrors.serviceId}</p>
+                        )}
+                      </div>
+
+                      <div className="pt-4 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={handleNextBookingStep}
+                          className="px-7 py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] hover:brightness-110 transition flex items-center gap-2 cursor-pointer"
+                        >
+                          Escolher Data e Horário
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {bookingStep === 2 && (
+                    <div className="space-y-6">
+                      <div>
+                        <label className="block text-sm font-bold text-white mb-3">
+                          Selecione o Dia
+                        </label>
+                        <div className="grid grid-cols-3 sm:grid-cols-7 gap-2">
+                          {daysList.map((d) => {
+                            const selected = bookingData.date === d.fullDate;
+                            return (
+                              <button
+                                type="button"
+                                key={d.fullDate}
+                                onClick={() =>
+                                  setBookingData((prev) => ({ ...prev, date: d.fullDate }))
+                                }
+                                className={`p-3 rounded-xl border text-center transition cursor-pointer ${
+                                  selected
+                                    ? 'bg-gradient-to-b from-[#0066FF] to-[#0044AA] border-[#00D4FF] text-white shadow-[0_0_16px_rgba(0,119,255,0.45)]'
+                                    : 'bg-[#020408] border-blue-950 text-slate-300 hover:border-blue-800'
+                                }`}
+                              >
+                                <span className="block text-[11px] uppercase font-semibold opacity-80">
+                                  {d.dayName}
+                                </span>
+                                <span className="block text-xl font-black my-0.5">{d.dayNumber}</span>
+                                <span className="block text-[11px] opacity-80">{d.month}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-3">
+                          <label className="block text-sm font-bold text-white">
+                            Horários Disponíveis
+                          </label>
+                          <div className="flex items-center gap-3 text-xs">
+                            <span className="flex items-center gap-1 text-slate-300">
+                              <span className="w-2.5 h-2.5 rounded-full bg-[#00D4FF]" /> Livre
+                            </span>
+                            <span className="flex items-center gap-1 text-slate-500">
+                              <span className="w-2.5 h-2.5 rounded-full bg-slate-800" /> Lotado
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                          {siteConfig.timeSlots.map((slot) => {
+                            const selected = bookingData.time === slot.time;
+                            return (
+                              <button
+                                type="button"
+                                disabled={slot.busy}
+                                key={slot.time}
+                                onClick={() =>
+                                  setBookingData((prev) => ({ ...prev, time: slot.time }))
+                                }
+                                className={`p-3.5 rounded-xl border font-bold text-sm flex items-center justify-between transition ${
+                                  slot.busy
+                                    ? 'bg-[#020408]/60 border-blue-950/40 text-slate-600 cursor-not-allowed line-through'
+                                    : selected
+                                    ? 'bg-[#0A1730] border-[#00D4FF] text-white shadow-[0_0_15px_rgba(0,212,255,0.28)] cursor-pointer'
+                                    : 'bg-[#020408] border-blue-950 text-slate-200 hover:border-blue-800 cursor-pointer'
+                                }`}
+                              >
+                                <span className="flex items-center gap-2">
+                                  <Clock className="w-4 h-4 text-[#00D4FF]" />
+                                  {slot.time}
+                                </span>
+                                <span className="text-[11px] uppercase">
+                                  {slot.busy ? 'Ocupado' : 'Livre'}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="pt-4 flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={() => setBookingStep(1)}
+                          className="px-5 py-3 rounded-xl font-bold text-sm bg-[#0A1324] hover:bg-blue-950 border border-blue-900/50 text-white flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                          Voltar
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleNextBookingStep}
+                          className="px-7 py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] hover:brightness-110 transition flex items-center gap-2 cursor-pointer"
+                        >
+                          Continuar
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {bookingStep === 3 && (
+                    <form onSubmit={handleConfirmBooking} className="space-y-6">
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
+                            Seu Nome Completo *
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="Seu nome completo"
+                            value={bookingData.customerName}
+                            onChange={(e) =>
+                              setBookingData((prev) => ({ ...prev, customerName: e.target.value }))
+                            }
+                            className="w-full px-4 py-3 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-white text-sm"
+                          />
+                          {formErrors.customerName && (
+                            <p className="text-xs text-sky-400 mt-1">{formErrors.customerName}</p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
+                            WhatsApp para Notificações *
+                          </label>
+                          <input
+                            type="tel"
+                            placeholder="(00) 00000-0000"
+                            value={bookingData.customerPhone}
+                            onChange={(e) =>
+                              setBookingData((prev) => ({
+                                ...prev,
+                                customerPhone: e.target.value
+                              }))
+                            }
+                            className="w-full px-4 py-3 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-white text-sm"
+                          />
+                          {formErrors.customerPhone && (
+                            <p className="text-xs text-sky-400 mt-1">{formErrors.customerPhone}</p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="p-4 rounded-2xl bg-[#020408] border border-[#0077FF]/40 text-xs text-slate-300 flex items-start gap-3">
+                        <MessageSquare className="w-5 h-5 text-[#00D4FF] shrink-0 mt-0.5" />
+                        <p>
+                          Você receberá um <strong>código de rastreamento exclusivo</strong> para acompanhar o serviço e, após a conclusão, poderá deixar seu relato e gorjeta opcional.
+                        </p>
+                      </div>
+
+                      <div className="pt-4 flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={() => setBookingStep(2)}
+                          className="px-5 py-3 rounded-xl font-bold text-sm bg-[#0A1324] hover:bg-blue-950 border border-blue-900/50 text-white flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                          Voltar
+                        </button>
+
+                        <button
+                          type="submit"
+                          className="px-8 py-3.5 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] hover:brightness-110 transition shadow-[0_0_25px_rgba(0,212,255,0.4)] flex items-center gap-2 cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-5 h-5" />
+                          Confirmar Agendamento
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+
+                {/* Resumo Lateral */}
+                <div className="lg:col-span-4">
+                  <div className="bg-[#060B14]/95 backdrop-blur-md rounded-3xl p-6 border border-blue-950 sticky top-28">
+                    <h3 className="text-lg font-black text-white pb-4 border-b border-blue-950">
+                      Resumo da Reserva
+                    </h3>
+
+                    <div className="py-4 space-y-3 text-sm">
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">Categoria:</span>
+                        <span className="font-bold text-[#00D4FF] uppercase">
+                          {bookingData.category === 'moto' ? 'Moto' : 'Carro'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">Veículo:</span>
+                        <span className="font-bold text-white text-right">
+                          {bookingData.vehicleModel || 'Não informado'}{' '}
+                          {bookingData.plate && `(${bookingData.plate})`}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">Porte:</span>
+                        <span className="font-semibold text-slate-200">
+                          {siteConfig.vehicleTypes.find((v) => v.id === bookingData.vehicleType)?.name}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">Pacote:</span>
+                        <span className="font-bold text-[#00D4FF] text-right">
+                          {siteConfig.services.find((s) => s.id === bookingData.serviceId)?.name ??
+                            'Não selecionado'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between pt-2 border-t border-blue-950/80">
+                        <span className="text-slate-400">Data e Hora:</span>
+                        <span className="font-bold text-white">
+                          {bookingData.date.split('-').reverse().join('/')} às {bookingData.time}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="pt-4 border-t border-blue-950 flex items-center justify-between">
+                      <span className="text-sm font-bold text-slate-300">Total Estimado</span>
+                      <span className="text-3xl font-black text-white">
+                        R$ {calculatePrice(bookingData.vehicleType, bookingData.serviceId)},00
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              activePaymentOrder && (
+                <div className="grid lg:grid-cols-12 gap-8">
+                  <div className="lg:col-span-7">
+                    {activePaymentOrder.paymentStatus === 'paid' ? (
+                      <div className="bg-[#060B14]/95 backdrop-blur-xl rounded-3xl p-6 sm:p-8 border-2 border-[#00D4FF]/60 shadow-[0_0_45px_rgba(0,180,255,0.2)]">
+                        <div className="flex flex-col items-center text-center pb-6 border-b border-blue-950">
+                          <FaroWolfBadge src={logoUrl} size="sm" />
+                          <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#00D4FF]/15 border border-[#00D4FF]/50 text-[#00D4FF] text-xs font-bold uppercase tracking-widest">
+                            <CheckCircle2 className="w-4 h-4" />
+                            Pagamento Confirmado
+                          </div>
+                          <h2 className="text-2xl font-black text-white mt-2">
+                            Comprovante Digital
+                          </h2>
+                          <p className="text-xs text-slate-400 mt-1">
+                            Autenticação: #{activePaymentOrder.code}-AUTH
+                          </p>
+                        </div>
+
+                        <div className="py-6 space-y-3 text-sm">
+                          <div className="flex justify-between">
+                            <span className="text-slate-400">Cliente:</span>
+                            <span className="font-bold text-white">
+                              {activePaymentOrder.customerName}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-slate-400">Veículo:</span>
+                            <span className="font-bold text-white">
+                              {activePaymentOrder.vehicleModel} ({activePaymentOrder.plate})
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-slate-400">Serviço:</span>
+                            <span className="font-semibold text-slate-200">
+                              {activePaymentOrder.serviceName}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-slate-400">Forma de Pagamento:</span>
+                            <span className="font-bold text-[#00D4FF]">
+                              {activePaymentOrder.paymentMethod}
+                            </span>
+                          </div>
+                          <div className="flex justify-between pt-3 border-t border-blue-950 text-base">
+                            <span className="font-bold text-slate-300">Valor Pago:</span>
+                            <span className="font-black text-xl text-[#00D4FF]">
+                              R$ {activePaymentOrder.totalPrice},00
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTrackedOrderCode(activePaymentOrder.code);
+                              setActiveTab('acompanhar');
+                            }}
+                            className="flex-1 py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] flex items-center justify-center gap-2 cursor-pointer"
+                          >
+                            Acompanhar Lavagem Agora
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setBookingStep(1)}
+                            className="py-3.5 px-5 rounded-xl font-bold text-sm bg-[#0A1324] hover:bg-blue-950 border border-blue-900/60 text-white cursor-pointer"
+                          >
+                            Novo Agendamento
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="bg-[#060B14]/95 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-blue-950 space-y-6">
+                        <div className="grid grid-cols-2 gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setPaymentMethod('pix')}
+                            className={`p-4 rounded-2xl border flex flex-col items-center gap-1.5 transition cursor-pointer ${
+                              paymentMethod === 'pix'
+                                ? 'bg-[#0A1730] border-[#00D4FF] text-white'
+                                : 'bg-[#020408] border-blue-950 text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            <QrCode className="w-6 h-6 text-[#00D4FF]" />
+                            <span className="text-xs font-bold">PIX Instantâneo</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setPaymentMethod('pickup')}
+                            className={`p-4 rounded-2xl border flex flex-col items-center gap-1.5 transition cursor-pointer ${
+                              paymentMethod === 'pickup'
+                                ? 'bg-[#0A1730] border-[#00D4FF] text-white'
+                                : 'bg-[#020408] border-blue-950 text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            <MapPin className="w-6 h-6 text-sky-300" />
+                            <span className="text-xs font-bold">Pagar na Retirada</span>
+                          </button>
+                        </div>
+
+                        {paymentMethod === 'pix' && (
+                          <div className="space-y-5 text-center">
+                            {pixPayload ? (
+                              <>
+                                <div className="bg-white p-4 rounded-2xl w-48 h-48 mx-auto flex items-center justify-center shadow-[0_0_30px_rgba(0,212,255,0.28)]">
+                                  <svg viewBox="0 0 100 100" className="w-full h-full fill-[#020408]">
+                                    <rect x="10" y="10" width="25" height="25" />
+                                    <rect x="14" y="14" width="17" height="17" fill="white" />
+                                    <rect x="18" y="18" width="9" height="9" />
+                                    <rect x="65" y="10" width="25" height="25" />
+                                    <rect x="69" y="14" width="17" height="17" fill="white" />
+                                    <rect x="73" y="18" width="9" height="9" />
+                                    <rect x="10" y="65" width="25" height="25" />
+                                    <rect x="14" y="69" width="17" height="17" fill="white" />
+                                    <rect x="18" y="73" width="9" height="9" />
+                                    <rect x="42" y="12" width="6" height="18" />
+                                    <rect x="52" y="20" width="8" height="12" />
+                                    <rect x="12" y="42" width="20" height="6" />
+                                    <rect x="40" y="40" width="20" height="20" fill="#0066FF" />
+                                    <rect x="68" y="42" width="20" height="8" />
+                                    <rect x="42" y="68" width="12" height="20" />
+                                    <rect x="60" y="65" width="14" height="10" />
+                                    <rect x="78" y="72" width="12" height="18" />
+                                  </svg>
+                                </div>
+
+                                <div>
+                                  <p className="text-xs text-slate-400 mb-2">
+                                    Chave PIX:{' '}
+                                    <strong className="text-slate-200">
+                                      {siteConfig.business.pixKey}
+                                    </strong>{' '}
+                                    • Código Copia e Cola:
+                                  </p>
+                                  <div className="flex items-center gap-2 bg-[#020408] p-2.5 rounded-xl border border-blue-950">
+                                    <input
+                                      type="text"
+                                      readOnly
+                                      value={pixPayload}
+                                      className="bg-transparent text-xs text-slate-400 flex-1 focus:outline-none font-mono"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={copyPixCode}
+                                      className="px-3 py-1.5 rounded-lg bg-[#0066FF] hover:bg-[#0088FF] text-white text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                                    >
+                                      {copiedPix ? (
+                                        <>
+                                          <Check className="w-3.5 h-3.5" /> Copiado
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Copy className="w-3.5 h-3.5" /> Copiar
+                                        </>
+                                      )}
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  disabled={isProcessingPayment}
+                                  onClick={() => handleConfirmPayment('PIX Instantâneo')}
+                                  className="w-full py-4 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] hover:brightness-110 transition shadow-[0_0_25px_rgba(0,212,255,0.35)] cursor-pointer"
+                                >
+                                  {isProcessingPayment
+                                    ? 'Confirmando PIX...'
+                                    : 'Já fiz o PIX • Confirmar Pagamento'}
+                                </button>
+                              </>
+                            ) : (
+                              <div className="p-4 rounded-2xl bg-[#020408] border border-blue-950 text-xs text-slate-300 space-y-2">
+                                <p>
+                                  Chave PIX ainda não cadastrada pelo ADM. Você pode pagar na retirada ou configurar a chave PIX no Painel ADM.
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {paymentMethod === 'pickup' && (
+                          <div className="space-y-4 text-center py-4">
+                            <MapPin className="w-12 h-12 text-[#00D4FF] mx-auto" />
+                            <h3 className="text-lg font-bold text-white">
+                              Pagamento Presencial no Balcão
+                            </h3>
+                            <p className="text-sm text-slate-400">
+                              Seu horário continua garantido! Você poderá pagar via PIX ou em dinheiro na retirada do veículo.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => handleConfirmPayment('Pagar na Retirada')}
+                              className="w-full py-4 rounded-xl font-extrabold text-sm bg-[#0A1324] hover:bg-[#0077FF] border border-blue-900/60 text-white transition cursor-pointer"
+                            >
+                              Confirmar Reserva para Pagar no Local
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="lg:col-span-5">
+                    <div className="bg-[#060B14]/95 backdrop-blur-md rounded-3xl p-6 border border-blue-950 space-y-4">
+                      <div className="flex items-center justify-between pb-3 border-b border-blue-950">
+                        <span className="text-xs font-bold uppercase text-slate-400">
+                          Pedido Finalizado
+                        </span>
+                        <span className="font-mono font-bold text-[#00D4FF] text-sm">
+                          {activePaymentOrder.code}
+                        </span>
+                      </div>
+
+                      <div className="space-y-2.5 text-sm">
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">Categoria:</span>
+                          <span className="font-bold text-[#00D4FF] uppercase">
+                            {activePaymentOrder.category === 'moto' ? 'Moto' : 'Carro'}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">Veículo:</span>
+                          <span className="font-bold text-white">
+                            {activePaymentOrder.vehicleModel}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">Placa:</span>
+                          <span className="font-mono text-slate-200">{activePaymentOrder.plate}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">Serviço:</span>
+                          <span className="font-bold text-[#00D4FF]">
+                            {activePaymentOrder.serviceName}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">Agendado para:</span>
+                          <span className="text-slate-200">
+                            {activePaymentOrder.date.split('-').reverse().join('/')} •{' '}
+                            {activePaymentOrder.time}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="pt-4 border-t border-blue-950 flex items-center justify-between">
+                        <span className="font-bold text-slate-300">Total a Pagar</span>
+                        <span className="text-3xl font-black text-white">
+                          R$ {activePaymentOrder.totalPrice},00
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTrackedOrderCode(activePaymentOrder.code);
+                          setActiveTab('acompanhar');
+                        }}
+                        className="w-full py-2.5 rounded-xl bg-[#0A1324] hover:bg-blue-950 border border-blue-900/60 text-xs font-bold text-slate-200 cursor-pointer"
+                      >
+                        Ir para Acompanhamento ao Vivo
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )
+            )}
+          </section>
+        )}
+
+        {/* ==================== SEÇÃO: ACOMPANHAR LAVAGEM ==================== */}
+        {activeTab === 'acompanhar' && (
+          <section className="py-12 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+              <div>
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#00D4FF]">
+                  <span className="w-2 h-2 rounded-full bg-[#00D4FF] animate-ping" />
+                  Telemetria do Box ao Vivo
+                </span>
+                <h1 className="text-3xl font-black text-white mt-1">Acompanhar Lavagem</h1>
+              </div>
+
+              <form onSubmit={handleSearchOrder} className="flex gap-2 w-full md:w-auto">
+                <div className="relative flex-1 md:w-64">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Código ou Placa"
+                    value={trackQuery}
+                    onChange={(e) => setTrackQuery(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#060B14] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-sm text-white uppercase"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl font-bold text-sm bg-[#0066FF] hover:bg-[#0088FF] text-white transition cursor-pointer"
+                >
+                  Buscar
+                </button>
+              </form>
+            </div>
+
+            {orders.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-slate-400 mr-1">Ordens registradas:</span>
+                {orders.map((o) => (
+                  <button
+                    type="button"
+                    key={o.code}
+                    onClick={() => {
+                      setTrackedOrderCode(o.code);
+                      setTrackQuery(o.code);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                      activeTrackedOrder?.code === o.code
+                        ? 'bg-[#0A1730] border-[#00D4FF] text-[#00D4FF]'
+                        : 'bg-[#060B14] border-blue-950 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {o.code} • {o.plate}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {!activeTrackedOrder ? (
+              <div className="bg-[#060B14]/95 rounded-3xl p-10 border border-blue-950 text-center space-y-4">
+                <p className="text-sm text-slate-300">
+                  Nenhum atendimento registrado ainda. Assim que um agendamento for criado, você poderá acompanhar cada etapa aqui.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBookingStep(1);
+                    setActiveTab('agendar');
+                  }}
+                  className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] text-xs font-extrabold cursor-pointer"
+                >
+                  Fazer Agendamento
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="bg-[#060B14]/95 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-blue-950 shadow-[0_0_40px_rgba(0,102,255,0.16)]">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-blue-950">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="px-3 py-1 rounded-lg bg-[#0066FF]/20 border border-[#0088FF]/50 text-[#00D4FF] font-mono font-bold text-sm">
+                          {activeTrackedOrder.code}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold uppercase bg-[#020408] border border-blue-900 text-slate-200">
+                          {activeTrackedOrder.category === 'moto' ? 'Moto' : 'Carro'}
+                        </span>
+                        <span
+                          className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                            activeTrackedOrder.paymentStatus === 'paid'
+                              ? 'bg-cyan-500/15 text-[#00D4FF] border-[#00D4FF]/40'
+                              : 'bg-blue-500/15 text-sky-300 border-blue-400/40'
+                          }`}
+                        >
+                          {activeTrackedOrder.paymentStatus === 'paid'
+                            ? 'Pago'
+                            : activeTrackedOrder.paymentStatus === 'on_pickup'
+                            ? 'Pagar na Retirada'
+                            : 'Pagamento Pendente'}
+                        </span>
+                      </div>
+                      <h2 className="text-2xl font-black text-white mt-2">
+                        {activeTrackedOrder.vehicleModel}{' '}
+                        <span className="text-slate-400 font-mono text-lg">
+                          ({activeTrackedOrder.plate})
+                        </span>
+                      </h2>
+                      <p className="text-sm text-slate-400">
+                        Serviço: <strong className="text-slate-200">{activeTrackedOrder.serviceName}</strong>{' '}
+                        • Cliente: {activeTrackedOrder.customerName}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      {activeTrackedOrder.currentStep < 5 && (
+                        <button
+                          type="button"
+                          onClick={() => handleAdvanceWashStep(activeTrackedOrder.code)}
+                          className="px-4 py-2.5 rounded-xl font-bold text-xs bg-[#0A1324] hover:bg-[#0077FF] text-white border border-blue-900/60 transition flex items-center gap-2 cursor-pointer"
+                        >
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                          Avançar Etapa
+                        </button>
+                      )}
+
+                      {activeTrackedOrder.paymentStatus === 'pending' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedOrderForPayment(activeTrackedOrder);
+                            setBookingStep(4);
+                            setActiveTab('agendar');
+                          }}
+                          className="px-4 py-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <QrCode className="w-3.5 h-3.5" />
+                          Pagar via PIX
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Timeline */}
+                  <div className="py-8 space-y-6">
+                    {WASH_STEPS.map((s) => {
+                      const Icon = s.icon;
+                      const isCompleted = activeTrackedOrder.currentStep > s.step;
+                      const isCurrent = activeTrackedOrder.currentStep === s.step;
+                      const timestamp = activeTrackedOrder.timestamps[s.step];
+
+                      return (
+                        <div key={s.step} className="relative flex items-start gap-4">
+                          {s.step !== 5 && (
+                            <div
+                              className={`absolute left-5 top-11 w-0.5 h-10 ${
+                                isCompleted ? 'bg-[#00D4FF]' : 'bg-blue-950'
+                              }`}
+                            />
+                          )}
+
+                          <div
+                            className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 border-2 transition-all ${
+                              isCompleted
+                                ? 'bg-[#0066FF] border-[#00D4FF] text-white'
+                                : isCurrent
+                                ? 'bg-[#0A1730] border-[#00D4FF] text-[#00D4FF] shadow-[0_0_20px_rgba(0,212,255,0.45)] animate-pulse'
+                                : 'bg-[#020408] border-blue-950 text-slate-600'
+                            }`}
+                          >
+                            <Icon className="w-5 h-5" />
+                          </div>
+
+                          <div
+                            className={`flex-1 p-4 rounded-2xl border transition-all ${
+                              isCurrent
+                                ? 'bg-[#0A1730]/90 border-[#00D4FF]/60'
+                                : isCompleted
+                                ? 'bg-[#020408]/85 border-blue-950'
+                                : 'bg-[#020408]/50 border-blue-950/50 opacity-60'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <h3 className="font-bold text-white text-sm sm:text-base">
+                                {s.step}. {s.title}
+                              </h3>
+                              {timestamp ? (
+                                <span className="text-xs font-mono font-bold text-[#00D4FF] bg-[#00D4FF]/10 px-2.5 py-0.5 rounded">
+                                  {timestamp}
+                                </span>
+                              ) : (
+                                <span className="text-xs text-slate-500">Aguardando</span>
+                              )}
+                            </div>
+                            <p className="text-xs sm:text-sm text-slate-400 mt-1">{s.desc}</p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="pt-4 border-t border-blue-950 flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <div className="flex items-center gap-3 text-xs text-slate-400">
+                      <Phone className="w-4 h-4 text-[#00D4FF]" />
+                      <span>
+                        Notificações vinculadas a{' '}
+                        <strong className="text-slate-200">{activeTrackedOrder.customerPhone}</strong>
+                      </span>
+                    </div>
+                    {siteConfig.business.whatsappDigits && (
+                      <a
+                        href={whatsappStatusUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-4 py-2 rounded-xl bg-[#0066FF]/20 hover:bg-[#0077FF]/30 border border-[#0088FF]/50 text-[#00D4FF] text-xs font-bold flex items-center gap-2 transition"
+                      >
+                        <MessageSquare className="w-4 h-4" />
+                        Enviar Status via WhatsApp
+                      </a>
+                    )}
+                  </div>
+                </div>
+
+                {/* RELATO PÓS-SERVIÇO LIBERADO AUTOMATICAMENTE PARA O CLIENTE AO CONCLUIR (ETAPA 5) */}
+                {activeTrackedOrder.currentStep === 5 && !activeTrackedOrder.reviewed && (
+                  <PostServiceReviewForm
+                    order={activeTrackedOrder}
+                    business={siteConfig.business}
+                    fallbackImageUrl={logoUrl}
+                    onSubmitReview={handleSubmitClientReview}
+                    onNotify={showToast}
+                  />
+                )}
+
+                {activeTrackedOrder.reviewed && (
+                  <div className="bg-[#060B14]/95 rounded-2xl p-6 border border-[#00D4FF]/50 flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <CheckCircle2 className="w-6 h-6 text-[#00D4FF] shrink-0" />
+                      <div>
+                        <p className="text-sm font-bold text-white">
+                          Avaliação e relato enviados para este serviço!
+                        </p>
+                        {activeTrackedOrder.tipAmount && activeTrackedOrder.tipAmount > 0 ? (
+                          <p className="text-xs text-[#00D4FF]">
+                            Gorjeta registrada: R$ {activeTrackedOrder.tipAmount},00. Obrigado!
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('feitos')}
+                      className="px-4 py-2 rounded-xl bg-[#0066FF] hover:bg-[#0088FF] text-white text-xs font-bold cursor-pointer"
+                    >
+                      Ver na Galeria de Serviços Feitos
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        )}
+
+        {/* ==================== SEÇÃO: PAINEL ADM, FIDELIDADE & EDITOR ==================== */}
+        {activeTab === 'painel' && (
+          <section className="py-12 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+            <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#0A1730]/95 via-[#060B14]/95 to-[#04070E]/95 p-6 sm:p-8 border border-[#0077FF]/50 shadow-[0_0_40px_rgba(0,102,255,0.22)]">
+              <div className="grid lg:grid-cols-12 gap-8 items-center">
+                <div className="lg:col-span-7 space-y-3">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#00D4FF]/15 text-[#00D4FF] text-xs font-bold uppercase">
+                    <Trophy className="w-4 h-4" />
+                    Clube VIP {siteConfig.business.nameHighlight}
+                  </div>
+                  <h2 className="text-2xl sm:text-3xl font-black text-white">
+                    Cartão Fidelidade Digital
+                  </h2>
+                  <p className="text-sm text-slate-300">
+                    Complete <strong>{siteConfig.business.loyaltyGoal} lavagens</strong> no{' '}
+                    {siteConfig.business.nameFirst} {siteConfig.business.nameHighlight} e ganhe{' '}
+                    <span className="text-[#00D4FF] font-bold">
+                      {siteConfig.business.loyaltyReward}!
+                    </span>
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    {loyaltyStamps >= siteConfig.business.loyaltyGoal
+                      ? 'Parabéns! Você atingiu todos os selos e já pode resgatar sua lavagem grátis!'
+                      : `Você acumulou ${loyaltyStamps} de ${siteConfig.business.loyaltyGoal} selos.`}
+                  </p>
+                </div>
+
+                <div className="lg:col-span-5">
+                  <div className="grid grid-cols-5 gap-2.5 bg-[#020408]/90 p-4 rounded-2xl border border-blue-950">
+                    {Array.from(
+                      { length: siteConfig.business.loyaltyGoal },
+                      (_, idx) => idx + 1
+                    ).map((num) => {
+                      const earned = num <= loyaltyStamps;
+                      return (
+                        <div
+                          key={num}
+                          className={`aspect-square rounded-xl flex flex-col items-center justify-center border transition-all ${
+                            earned
+                              ? 'bg-gradient-to-b from-[#0066FF] to-[#0044AA] border-[#00D4FF] text-white shadow-[0_0_15px_rgba(0,212,255,0.35)]'
+                              : 'bg-[#060B14] border-blue-950 text-slate-600'
+                          }`}
+                        >
+                          {num === siteConfig.business.loyaltyGoal ? (
+                            <Award className="w-6 h-6" />
+                          ) : earned ? (
+                            <CheckCircle2 className="w-6 h-6" />
+                          ) : (
+                            <span className="font-black text-sm">{num}</span>
+                          )}
+                          <span className="text-[9px] font-bold uppercase mt-1">
+                            {num === siteConfig.business.loyaltyGoal ? 'Grátis' : `Selo ${num}`}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {loyaltyStamps >= siteConfig.business.loyaltyGoal && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLoyaltyStamps(0);
+                        showToast('Cortesia resgatada! Apresente o código CORTESIA-FARO no box.');
+                      }}
+                      className="w-full mt-3 py-2.5 rounded-xl font-extrabold text-xs bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] cursor-pointer"
+                    >
+                      Resgatar Lavagem Grátis Agora
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+                <h2 className="text-2xl font-black text-white">
+                  Painel ADM • Configurações & Atendimentos
+                </h2>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('feitos')}
+                    className="px-4 py-2 rounded-xl text-xs font-bold border bg-[#060B14] hover:bg-[#0A1324] text-[#00D4FF] border-[#0088FF]/50 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    Ver Serviços Feitos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowSiteEditor((prev) => !prev)}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition cursor-pointer ${
+                      showSiteEditor
+                        ? 'bg-[#00D4FF] text-[#020408] border-[#00D4FF]'
+                        : 'bg-[#060B14] hover:bg-[#0A1324] text-[#00D4FF] border-[#0088FF]/50'
+                    }`}
+                  >
+                    <Sliders className="w-3.5 h-3.5" />
+                    {showSiteEditor ? 'Ocultar Painel ADM' : 'Abrir Painel ADM'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBookingStep(1);
+                      setActiveTab('agendar');
+                    }}
+                    className="px-4 py-2 rounded-xl bg-[#0066FF] hover:bg-[#0088FF] text-white text-xs font-bold cursor-pointer"
+                  >
+                    + Novo Agendamento
+                  </button>
+                </div>
+              </div>
+
+              {showSiteEditor && (
+                <div className="mb-8">
+                  <SiteEditorPanel
+                    config={siteConfig}
+                    onSave={handleSaveSiteConfig}
+                    onReset={handleResetSiteConfig}
+                  />
+                </div>
+              )}
+
+              {orders.length === 0 ? (
+                <div className="bg-[#060B14]/95 rounded-2xl p-8 border border-blue-950 text-center text-sm text-slate-400">
+                  Nenhum agendamento ou atendimento registrado ainda.
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {orders.map((order) => (
+                    <div
+                      key={order.code}
+                      className="bg-[#060B14]/95 rounded-2xl p-5 border border-blue-950 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono font-bold text-xs px-2.5 py-0.5 rounded bg-[#0066FF]/20 text-[#00D4FF] border border-[#0088FF]/40">
+                            {order.code}
+                          </span>
+                          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[#020408] border border-blue-900 text-slate-300">
+                            {order.category === 'moto' ? 'Moto' : 'Carro'}
+                          </span>
+                          <span className="font-bold text-white text-base">
+                            {order.vehicleModel} ({order.plate})
+                          </span>
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                              order.currentStep === 5
+                                ? 'bg-cyan-500/20 text-[#00D4FF]'
+                                : 'bg-blue-500/20 text-sky-300'
+                            }`}
+                          >
+                            {WASH_STEPS[order.currentStep - 1].title}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-400">
+                          {order.serviceName} • Data: {order.date.split('-').reverse().join('/')} às{' '}
+                          {order.time} • Valor:{' '}
+                          <strong className="text-white">R$ {order.totalPrice},00</strong>
+                          {order.tipAmount && order.tipAmount > 0 ? (
+                            <span className="text-[#00D4FF] font-bold">
+                              {' '}
+                              • Gorjeta: R$ {order.tipAmount},00
+                            </span>
+                          ) : null}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        {order.currentStep < 5 && (
+                          <button
+                            type="button"
+                            onClick={() => handleAdvanceWashStep(order.code)}
+                            className="px-3.5 py-2 rounded-xl bg-[#0066FF]/20 hover:bg-[#0066FF] border border-[#0088FF]/50 text-[#00D4FF] hover:text-white text-xs font-bold cursor-pointer"
+                          >
+                            Avançar Etapa
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTrackedOrderCode(order.code);
+                            setTrackQuery(order.code);
+                            setActiveTab('acompanhar');
+                          }}
+                          className="px-4 py-2 rounded-xl bg-[#0A1324] hover:bg-blue-950 border border-blue-900/50 text-white text-xs font-bold cursor-pointer"
+                        >
+                          Acompanhar
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedOrderForPayment(order);
+                            setBookingStep(4);
+                            setActiveTab('agendar');
+                          }}
+                          className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                            order.paymentStatus === 'paid'
+                              ? 'bg-[#00D4FF]/15 text-[#00D4FF] border border-[#00D4FF]/40'
+                              : 'bg-[#0066FF] text-white'
+                          }`}
+                        >
+                          {order.paymentStatus === 'paid' ? 'Ver Recibo' : 'Pagar PIX'}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+      </main>
+
+      {/* RODAPÉ */}
+      <footer className="relative z-10 bg-[#020408]/90 backdrop-blur-xl border-t border-blue-950/80 py-10 mt-16">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="flex items-center gap-3">
+            <FaroWolfBadge src={logoUrl} size="sm" />
+            <div>
+              <p className="font-black text-white uppercase tracking-wider text-sm">
+                {siteConfig.business.nameFirst} {siteConfig.business.nameHighlight}
+              </p>
+              <p className="text-xs text-slate-500">
+                {siteConfig.business.subtitle}
+                {siteConfig.business.hours ? ` • ${siteConfig.business.hours}` : ''}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-6 text-xs text-slate-400">
+            {siteConfig.business.address && (
+              <span className="flex items-center gap-1.5">
+                <MapPin className="w-4 h-4 text-[#00D4FF]" />
+                {siteConfig.business.address}
+              </span>
+            )}
+            {siteConfig.business.phoneDisplay && (
+              <span className="flex items-center gap-1.5">
+                <Phone className="w-4 h-4 text-[#0088FF]" />
+                {siteConfig.business.phoneDisplay}
+              </span>
+            )}
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

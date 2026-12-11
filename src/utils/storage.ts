@@ -1,0 +1,214 @@
+import { CompletedServicePost, SiteConfig, WashOrder } from '../types';
+
+const CONFIG_STORAGE_KEY = 'faro_site_config_v5';
+const ORDERS_STORAGE_KEY = 'faro_orders_v4';
+const LOYALTY_STORAGE_KEY = 'faro_loyalty_v4';
+
+/**
+ * Garante que apenas URLs locais seguras ou Data URIs de imagem sejam aceitas.
+ * Bloqueia esquemas perigosos como javascript:, vbscript: ou URLs externas arbitrárias.
+ */
+export function sanitizeImageSrc(src: string, fallback: string): string {
+  const trimmed = src.trim();
+  if (/^\/[A-Za-z0-9._\-/]+$/.test(trimmed)) {
+    return trimmed;
+  }
+  if (/^data:image\/(jpeg|jpg|png|webp|svg\+xml);(base64,|utf8,)/i.test(trimmed)) {
+    return trimmed;
+  }
+  return fallback;
+}
+
+export function generateOrderCode(): string {
+  if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
+    const arr = new Uint32Array(1);
+    window.crypto.getRandomValues(arr);
+    const num = 1000 + (arr[0] % 9000);
+    return `FARO-${num}`;
+  }
+  return `FARO-${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
+/**
+ * Redimensiona e reencoda a foto enviada via Canvas para JPEG seguro (sem EXIF/scripts).
+ */
+export function compressImageFileToDataUri(file: File, maxWidth = 900): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      reject(new Error('Formato inválido. Envie uma imagem JPG, PNG ou WebP.'));
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      reject(new Error('A imagem deve ter no máximo 8 MB.'));
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const targetW = Math.max(1, Math.round(img.width * scale));
+        const targetH = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Não foi possível processar a imagem.'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        const dataUri = canvas.toDataURL('image/jpeg', 0.82);
+        resolve(dataUri);
+      } catch {
+        reject(new Error('Falha ao converter imagem.'));
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('Não foi possível ler o arquivo de imagem.'));
+    };
+    img.src = objectUrl;
+  });
+}
+
+export function loadStoredConfig(defaultConfig: SiteConfig): SiteConfig {
+  try {
+    const raw = window.localStorage.getItem(CONFIG_STORAGE_KEY);
+    if (!raw) return defaultConfig;
+    const parsed = JSON.parse(raw) as Partial<SiteConfig>;
+    if (!parsed || typeof parsed !== 'object') return defaultConfig;
+
+    const completedServices: CompletedServicePost[] = Array.isArray(parsed.completedServices)
+      ? parsed.completedServices
+          .filter(
+            (item): item is CompletedServicePost =>
+              Boolean(item) &&
+              typeof item === 'object' &&
+              typeof item.id === 'string' &&
+              typeof item.vehicleModel === 'string' &&
+              typeof item.testimonial === 'string'
+          )
+          .map((item) => ({
+            ...item,
+            orderCode: typeof item.orderCode === 'string' ? item.orderCode : '',
+            tipAmount: Number.isFinite(Number(item.tipAmount)) ? Math.max(0, Number(item.tipAmount)) : 0,
+            category: item.category === 'moto' ? 'moto' : 'carro',
+            imageUrl: sanitizeImageSrc(
+              item.imageUrl ?? defaultConfig.appearance.logoPath,
+              defaultConfig.appearance.logoPath
+            )
+          }))
+      : defaultConfig.completedServices;
+
+    return {
+      business: {
+        ...defaultConfig.business,
+        ...(parsed.business && typeof parsed.business === 'object' ? parsed.business : {})
+      },
+      appearance: {
+        ...defaultConfig.appearance,
+        ...(parsed.appearance && typeof parsed.appearance === 'object' ? parsed.appearance : {}),
+        logoPath: sanitizeImageSrc(
+          parsed.appearance?.logoPath === '/logo-lava-jato-do-faro.jpg'
+            ? defaultConfig.appearance.logoPath
+            : (parsed.appearance?.logoPath ?? defaultConfig.appearance.logoPath),
+          defaultConfig.appearance.logoPath
+        ),
+        backgroundOpacity: Math.min(
+          0.6,
+          Math.max(
+            0.05,
+            Number(parsed.appearance?.backgroundOpacity ?? defaultConfig.appearance.backgroundOpacity)
+          )
+        )
+      },
+      vehicleTypes:
+        Array.isArray(parsed.vehicleTypes) && parsed.vehicleTypes.length > 0
+          ? parsed.vehicleTypes
+          : defaultConfig.vehicleTypes,
+      services: Array.isArray(parsed.services) ? parsed.services : defaultConfig.services,
+      addons: Array.isArray(parsed.addons) ? parsed.addons : defaultConfig.addons,
+      timeSlots:
+        Array.isArray(parsed.timeSlots) && parsed.timeSlots.length > 0
+          ? parsed.timeSlots
+          : defaultConfig.timeSlots,
+      reviews: Array.isArray(parsed.reviews) ? parsed.reviews : defaultConfig.reviews,
+      completedServices
+    };
+  } catch {
+    return defaultConfig;
+  }
+}
+
+export function saveStoredConfig(config: SiteConfig): void {
+  try {
+    window.localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(config));
+  } catch {
+    // Ignora falhas de cota em modo privado
+  }
+}
+
+export function clearStoredConfig(): void {
+  try {
+    window.localStorage.removeItem(CONFIG_STORAGE_KEY);
+  } catch {
+    // Ignora falhas de acesso
+  }
+}
+
+export function loadStoredOrders(fallbackOrders: WashOrder[] = []): WashOrder[] {
+  try {
+    const raw = window.localStorage.getItem(ORDERS_STORAGE_KEY);
+    if (!raw) return fallbackOrders;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return fallbackOrders;
+    return parsed
+      .filter(
+        (item): item is WashOrder =>
+          Boolean(item) &&
+          typeof item === 'object' &&
+          typeof item.code === 'string' &&
+          typeof item.vehicleModel === 'string' &&
+          typeof item.totalPrice === 'number'
+      )
+      .map((item) => ({
+        ...item,
+        category: item.category === 'moto' ? 'moto' : 'carro'
+      }));
+  } catch {
+    return fallbackOrders;
+  }
+}
+
+export function saveStoredOrders(orders: WashOrder[]): void {
+  try {
+    window.localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(orders));
+  } catch {
+    // Ignora falhas de cota
+  }
+}
+
+export function loadLoyaltyStamps(fallback = 0, maxGoal = 5): number {
+  try {
+    const raw = window.localStorage.getItem(LOYALTY_STORAGE_KEY);
+    if (!raw) return fallback;
+    const num = Number(raw);
+    if (!Number.isFinite(num)) return fallback;
+    return Math.min(maxGoal, Math.max(0, Math.floor(num)));
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveLoyaltyStamps(stamps: number): void {
+  try {
+    window.localStorage.setItem(LOYALTY_STORAGE_KEY, String(stamps));
+  } catch {
+    // Ignora falhas de cota
+  }
+}
