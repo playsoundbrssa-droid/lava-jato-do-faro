@@ -15,7 +15,6 @@ import {
   ChevronRight,
   ChevronLeft,
   Droplets,
-  Award,
   Copy,
   Check,
   Zap,
@@ -24,17 +23,21 @@ import {
   X,
   AlertCircle,
   MessageSquare,
-  Trophy,
   Sliders,
   Camera,
   MessageSquareQuote,
   HeartHandshake,
   Lock,
-  Snowflake
+  Snowflake,
+  Users,
+  Music,
+  Volume2,
+  VolumeX
 } from 'lucide-react';
 import { DEFAULT_SITE_CONFIG } from './config/siteConfig';
 import {
   CompletedServicePost,
+  CustomerRecord,
   NavTab,
   PaymentStatus,
   ServiceCategory,
@@ -45,6 +48,7 @@ import {
 import { buildPixPayload } from './utils/pix';
 import {
   CONFIG_STORAGE_KEY,
+  CUSTOMERS_STORAGE_KEY,
   LOYALTY_STORAGE_KEY,
   ORDERS_STORAGE_KEY,
   clearStoredConfig,
@@ -52,12 +56,16 @@ import {
   generateOrderCode,
   loadLoyaltyStamps,
   loadStoredConfig,
+  loadStoredCustomers,
   loadStoredOrders,
+  normalizePlate,
   saveLoyaltyStamps,
   saveStoredConfig,
+  saveStoredCustomers,
   saveStoredOrders,
   sanitizeImageSrc
 } from './utils/storage';
+import { christmasMusicPlayer } from './utils/christmasAudio';
 import {
   ChristmasLightsBanner,
   ChristmasSnowOverlay,
@@ -71,6 +79,8 @@ import { CompletedServicesSection } from './components/CompletedServicesSection'
 import { PostServiceReviewForm } from './components/PostServiceReviewForm';
 import { AdminLockCard } from './components/AdminLockCard';
 import { AdminOrdersBoard } from './components/AdminOrdersBoard';
+import { AdminCustomersTab } from './components/AdminCustomersTab';
+import { VipLoyaltyCard } from './components/VipLoyaltyCard';
 import { loadAdminSession, saveAdminSession } from './utils/adminAuth';
 
 const WASH_STEPS = [
@@ -143,6 +153,10 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('inicio');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showSiteEditor, setShowSiteEditor] = useState(true);
+  const [adminSubTab, setAdminSubTab] = useState<'atendimentos' | 'clientes' | 'editor'>(
+    'atendimentos'
+  );
+  const [isMusicPlaying, setIsMusicPlaying] = useState(() => christmasMusicPlayer.isPlaying());
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() =>
     loadAdminSession()
   );
@@ -150,6 +164,7 @@ export default function App() {
   const hasMountedRef = useRef(false);
   const bookingTopRef = useRef<HTMLElement | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const userMutedMusicRef = useRef(false);
 
   const scrollToTop = () => {
     if (document.activeElement instanceof HTMLElement) {
@@ -227,12 +242,93 @@ export default function App() {
     testImg.src = logoUrl;
   }, [logoUrl, siteConfig.business.nameFirst, siteConfig.business.nameHighlight]);
 
-  const handleDismissSplash = () => {
+  const handleDismissSplash = (fromUserClick = false) => {
+    if (fromUserClick && !userMutedMusicRef.current) {
+      void christmasMusicPlayer.start().then((started) => {
+        if (started) setIsMusicPlaying(true);
+      });
+    }
     setSplashExiting(true);
     setTimeout(() => {
       setShowSplash(false);
     }, 550);
   };
+
+  const handleToggleChristmasMusic = async () => {
+    if (isMusicPlaying) {
+      userMutedMusicRef.current = true;
+      christmasMusicPlayer.stop();
+      setIsMusicPlaying(false);
+    } else {
+      userMutedMusicRef.current = false;
+      const started = await christmasMusicPlayer.start();
+      setIsMusicPlaying(started);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+
+    const removeUnlockListeners = () => {
+      window.removeEventListener('pointerdown', handleFirstInteraction, true);
+      window.removeEventListener('touchend', handleFirstInteraction, true);
+      window.removeEventListener('click', handleFirstInteraction, true);
+      window.removeEventListener('keydown', handleFirstInteraction, true);
+    };
+
+    const unsubscribe = christmasMusicPlayer.onStateChange((playing) => {
+      if (!active) return;
+      setIsMusicPlaying(playing);
+      if (playing) {
+        removeUnlockListeners();
+      }
+    });
+
+    const tryAutoStart = () => {
+      if (!active || userMutedMusicRef.current) return;
+
+      if (christmasMusicPlayer.isPlaying()) {
+        setIsMusicPlaying(true);
+        removeUnlockListeners();
+        return;
+      }
+
+      void christmasMusicPlayer.start().then((started) => {
+        if (!active) return;
+        if (started) {
+          setIsMusicPlaying(true);
+          removeUnlockListeners();
+        }
+      });
+    };
+
+    function handleFirstInteraction(event: Event) {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('[data-music-toggle="true"]')) {
+        return;
+      }
+      tryAutoStart();
+    }
+
+    tryAutoStart();
+
+    window.addEventListener('pointerdown', handleFirstInteraction, { capture: true, passive: true });
+    window.addEventListener('touchend', handleFirstInteraction, { capture: true, passive: true });
+    window.addEventListener('click', handleFirstInteraction, { capture: true });
+    window.addEventListener('keydown', handleFirstInteraction, { capture: true });
+
+    const handlePageHide = () => {
+      christmasMusicPlayer.stop();
+    };
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      active = false;
+      unsubscribe();
+      removeUnlockListeners();
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, []);
 
   useEffect(() => {
     if (!showSplash) return;
@@ -275,8 +371,9 @@ export default function App() {
   });
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
-  // Pedidos & Fidelidade persistidos (iniciam vazios — sem dados fictícios)
+  // Pedidos, Clientes & Fidelidade persistidos (iniciam vazios — sem dados fictícios)
   const [orders, setOrders] = useState<WashOrder[]>(() => loadStoredOrders([]));
+  const [customers, setCustomers] = useState<CustomerRecord[]>(() => loadStoredCustomers([]));
   const [loyaltyStamps, setLoyaltyStamps] = useState<number>(() =>
     loadLoyaltyStamps(0, siteConfig.business.loyaltyGoal)
   );
@@ -284,6 +381,10 @@ export default function App() {
   useEffect(() => {
     saveStoredOrders(orders);
   }, [orders]);
+
+  useEffect(() => {
+    saveStoredCustomers(customers);
+  }, [customers]);
 
   useEffect(() => {
     saveLoyaltyStamps(loyaltyStamps);
@@ -294,6 +395,8 @@ export default function App() {
     const handleStorageSync = (e: StorageEvent) => {
       if (e.key === ORDERS_STORAGE_KEY) {
         setOrders(loadStoredOrders([]));
+      } else if (e.key === CUSTOMERS_STORAGE_KEY) {
+        setCustomers(loadStoredCustomers([]));
       } else if (e.key === CONFIG_STORAGE_KEY) {
         setSiteConfig(loadStoredConfig(DEFAULT_SITE_CONFIG));
       } else if (e.key === LOYALTY_STORAGE_KEY) {
@@ -496,12 +599,78 @@ export default function App() {
     };
 
     setOrders((prev) => [newOrder, ...prev]);
+    upsertCustomerFromOrder(newOrder, false);
     setTrackedOrderCode(newCode);
     setTrackQuery(newCode);
     setSelectedOrderForPayment(newOrder);
     setPaymentMethod(siteConfig.business.pixKey.trim() ? 'pix' : 'pickup');
     showToast(`Agendamento confirmado! Código ${newCode} gerado com sucesso.`);
     setBookingStep(4);
+  };
+
+  const upsertCustomerFromOrder = (order: WashOrder, awardWash: boolean): boolean => {
+    const goal = Math.max(1, siteConfig.business.loyaltyGoal);
+    const targetPlate = normalizePlate(order.plate);
+    const now = new Date();
+    const dateBr = `${String(now.getDate()).padStart(2, '0')}/${String(
+      now.getMonth() + 1
+    ).padStart(2, '0')}/${now.getFullYear()}`;
+    let earnedFreeNow = false;
+
+    setCustomers((prev) => {
+      const idx = prev.findIndex((c) => normalizePlate(c.plate) === targetPlate);
+      if (idx === -1) {
+        const nextStamps = awardWash ? 1 : 0;
+        const nextFree = nextStamps >= goal ? 1 : 0;
+        if (nextFree > 0) earnedFreeNow = true;
+        const created: CustomerRecord = {
+          id: `cli-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          name: order.customerName,
+          plate: order.plate,
+          phone: order.customerPhone,
+          category: order.category,
+          vehicleModel: order.vehicleModel,
+          totalWashes: awardWash ? 1 : 0,
+          loyaltyStamps: nextStamps,
+          freeWashesAvailable: nextFree,
+          freeWashesRedeemed: 0,
+          lastWashDate: awardWash ? dateBr : null,
+          createdAt: now.toISOString()
+        };
+        return [created, ...prev];
+      }
+
+      return prev.map((c, i) => {
+        if (i !== idx) return c;
+        if (!awardWash) {
+          return {
+            ...c,
+            name: order.customerName || c.name,
+            phone: order.customerPhone || c.phone,
+            vehicleModel: order.vehicleModel || c.vehicleModel,
+            category: order.category
+          };
+        }
+        const nextStamps = c.loyaltyStamps + 1;
+        const prevBuckets = Math.floor(c.loyaltyStamps / goal);
+        const nextBuckets = Math.floor(nextStamps / goal);
+        const addedFree = Math.max(0, nextBuckets - prevBuckets);
+        if (addedFree > 0) earnedFreeNow = true;
+        return {
+          ...c,
+          name: order.customerName || c.name,
+          phone: order.customerPhone || c.phone,
+          vehicleModel: order.vehicleModel || c.vehicleModel,
+          category: order.category,
+          totalWashes: c.totalWashes + 1,
+          loyaltyStamps: nextStamps,
+          freeWashesAvailable: c.freeWashesAvailable + addedFree,
+          lastWashDate: dateBr
+        };
+      });
+    });
+
+    return earnedFreeNow;
   };
 
   const handleSearchOrder = (e: React.FormEvent) => {
@@ -557,6 +726,13 @@ export default function App() {
 
     if (shouldAwardLoyalty) {
       setLoyaltyStamps((s) => Math.min(siteConfig.business.loyaltyGoal, s + 1));
+      const earnedFree = upsertCustomerFromOrder(currentOrder, true);
+      if (earnedFree) {
+        showToast(
+          `${currentOrder.customerName} (${currentOrder.plate}) completou ${siteConfig.business.loyaltyGoal} lavagens e ganhou 1 lavagem grátis!`
+        );
+        return;
+      }
     }
 
     if (clampedStep === 5) {
@@ -568,6 +744,122 @@ export default function App() {
         `${currentOrder.vehicleModel} atualizado para: ${WASH_STEPS[clampedStep - 1].title}`
       );
     }
+  };
+
+  const handleAddCustomer = (data: {
+    name: string;
+    plate: string;
+    phone: string;
+    vehicleModel: string;
+    category: ServiceCategory;
+    initialWashes: number;
+  }) => {
+    if (!isAdminAuthenticated) return;
+    const normPlate = normalizePlate(data.plate);
+    if (customers.some((c) => normalizePlate(c.plate) === normPlate)) {
+      showToast('Já existe um cliente cadastrado com esta placa.', 'error');
+      return;
+    }
+    const goal = Math.max(1, siteConfig.business.loyaltyGoal);
+    const washes = Math.max(0, data.initialWashes);
+    const freeAvail = Math.floor(washes / goal);
+    const now = new Date();
+    const dateBr = `${String(now.getDate()).padStart(2, '0')}/${String(
+      now.getMonth() + 1
+    ).padStart(2, '0')}/${now.getFullYear()}`;
+
+    const newCustomer: CustomerRecord = {
+      id: `cli-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      name: data.name,
+      plate: data.plate,
+      phone: data.phone,
+      category: data.category,
+      vehicleModel: data.vehicleModel,
+      totalWashes: washes,
+      loyaltyStamps: washes,
+      freeWashesAvailable: freeAvail,
+      freeWashesRedeemed: 0,
+      lastWashDate: washes > 0 ? dateBr : null,
+      createdAt: now.toISOString()
+    };
+
+    setCustomers((prev) => [newCustomer, ...prev]);
+    showToast(`Cliente ${data.name} (${data.plate}) cadastrado com sucesso!`);
+  };
+
+  const handleUpdateCustomer = (id: string, patch: Partial<CustomerRecord>) => {
+    if (!isAdminAuthenticated) return;
+    setCustomers((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+    showToast('Dados do cliente atualizados!');
+  };
+
+  const handleIncrementCustomerWash = (id: string, delta: 1 | -1) => {
+    if (!isAdminAuthenticated) return;
+    const target = customers.find((c) => c.id === id);
+    if (!target) return;
+
+    const goal = Math.max(1, siteConfig.business.loyaltyGoal);
+    const now = new Date();
+    const dateBr = `${String(now.getDate()).padStart(2, '0')}/${String(
+      now.getMonth() + 1
+    ).padStart(2, '0')}/${now.getFullYear()}`;
+
+    const nextTotal = Math.max(0, target.totalWashes + delta);
+    const nextStamps = Math.max(0, target.loyaltyStamps + delta);
+    const prevBuckets = Math.floor(target.loyaltyStamps / goal);
+    const nextBuckets = Math.floor(nextStamps / goal);
+    const nextFree = Math.max(0, target.freeWashesAvailable + (nextBuckets - prevBuckets));
+
+    setCustomers((prev) =>
+      prev.map((c) =>
+        c.id === id
+          ? {
+              ...c,
+              totalWashes: nextTotal,
+              loyaltyStamps: nextStamps,
+              freeWashesAvailable: nextFree,
+              lastWashDate: delta > 0 ? dateBr : c.lastWashDate
+            }
+          : c
+      )
+    );
+
+    if (delta > 0 && nextBuckets > prevBuckets) {
+      showToast(`${target.name} completou ${goal} lavagens e ganhou 1 lavagem grátis!`);
+    } else {
+      showToast(
+        delta > 0
+          ? `+1 lavagem registrada para ${target.name} (${Math.min(goal, nextStamps)}/${goal}).`
+          : `Lavagem removida de ${target.name}.`
+      );
+    }
+  };
+
+  const handleRedeemCustomerFreeWash = (id: string) => {
+    if (!isAdminAuthenticated) return;
+    const target = customers.find((c) => c.id === id);
+    if (!target) return;
+    const goal = Math.max(1, siteConfig.business.loyaltyGoal);
+
+    setCustomers((prev) =>
+      prev.map((c) =>
+        c.id === id
+          ? {
+              ...c,
+              loyaltyStamps: Math.max(0, c.loyaltyStamps - goal),
+              freeWashesAvailable: Math.max(0, c.freeWashesAvailable - 1),
+              freeWashesRedeemed: c.freeWashesRedeemed + 1
+            }
+          : c
+      )
+    );
+    showToast(`Lavagem grátis resgatada para ${target.name} (${target.plate})!`);
+  };
+
+  const handleDeleteCustomer = (id: string) => {
+    if (!isAdminAuthenticated) return;
+    setCustomers((prev) => prev.filter((c) => c.id !== id));
+    showToast('Cliente removido do cadastro.');
   };
 
   const handleAdvanceWashStep = (orderCode: string) => {
@@ -708,6 +1000,7 @@ export default function App() {
     clearStoredConfig();
     setSiteConfig(DEFAULT_SITE_CONFIG);
     setOrders([]);
+    setCustomers([]);
     setLoyaltyStamps(0);
     showToast('Todos os dados foram limpos.');
   };
@@ -789,9 +1082,30 @@ export default function App() {
           badgeText={siteConfig.business.heroBadge}
           progress={splashProgress}
           exiting={splashExiting}
-          onDismiss={handleDismissSplash}
+          onDismiss={() => handleDismissSplash(true)}
         />
       )}
+
+      {/* BOTÃO FLUTUANTE DE SOM NATALINO (VISÍVEL DESDE A TELA DE ABERTURA) */}
+      <button
+        type="button"
+        data-music-toggle="true"
+        onClick={handleToggleChristmasMusic}
+        aria-label={isMusicPlaying ? 'Silenciar som natalino' : 'Tocar som natalino'}
+        className={`fixed bottom-4 left-4 ${showSplash ? 'z-[60]' : 'z-40'} mb-[env(safe-area-inset-bottom)] px-3.5 py-2.5 rounded-full border backdrop-blur-xl text-xs font-extrabold flex items-center gap-2 transition-all shadow-xl cursor-pointer ${
+          isMusicPlaying
+            ? 'bg-[#0A1730]/95 border-[#00D4FF]/70 text-[#00D4FF] shadow-[0_0_22px_rgba(0,212,255,0.35)]'
+            : 'bg-[#060B14]/90 border-blue-900/70 text-slate-200 hover:border-[#00D4FF]/60 hover:text-white'
+        }`}
+      >
+        {isMusicPlaying ? (
+          <Volume2 className="w-4 h-4 text-[#00D4FF] animate-pulse shrink-0" />
+        ) : (
+          <Music className="w-4 h-4 text-amber-300 shrink-0" />
+        )}
+        <span>{isMusicPlaying ? 'Som Natalino: Tocando' : 'Som Natalino'}</span>
+        {isMusicPlaying && <VolumeX className="w-3.5 h-3.5 text-slate-400" />}
+      </button>
 
       {/* NOTIFICAÇÃO TOAST */}
       {toast && (
@@ -1214,6 +1528,24 @@ export default function App() {
                   ))}
                 </div>
               )}
+            </section>
+
+            {/* CONSULTA VIP DO FARO (ABAIXO DE NOSSOS PACOTES) */}
+            <section className="pb-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <VipLoyaltyCard
+                customers={customers}
+                fallbackStamps={loyaltyStamps}
+                loyaltyGoal={siteConfig.business.loyaltyGoal}
+                loyaltyReward={siteConfig.business.loyaltyReward}
+                businessNameFirst={siteConfig.business.nameFirst}
+                businessNameHighlight={siteConfig.business.nameHighlight}
+                badgeLabel={`Consulta VIP ${siteConfig.business.nameHighlight} • Clube Fidelidade`}
+                title={`Consulta VIP ${siteConfig.business.nameHighlight}`}
+                onBookNow={() => {
+                  setBookingStep(1);
+                  setActiveTab('agendar');
+                }}
+              />
             </section>
 
             {/* DESTAQUE DE SERVIÇOS FEITOS (SOMENTE RELATOS REAIS PÓS-SERVIÇO) */}
@@ -2512,96 +2844,14 @@ export default function App() {
           </section>
         )}
 
-        {/* ==================== SEÇÃO: PAINEL ADM, FIDELIDADE & EDITOR ==================== */}
+        {/* ==================== SEÇÃO: PAINEL ADM & EDITOR ==================== */}
         {activeTab === 'painel' && (
           <section className="py-12 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-            <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#0A1730]/95 via-[#060B14]/95 to-[#04070E]/95 p-6 sm:p-8 border border-[#0077FF]/50 shadow-[0_0_40px_rgba(0,102,255,0.22)]">
-              <div className="grid lg:grid-cols-12 gap-8 items-center">
-                <div className="lg:col-span-7 space-y-3">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#00D4FF]/15 text-[#00D4FF] text-xs font-bold uppercase">
-                    <Trophy className="w-4 h-4" />
-                    Clube VIP {siteConfig.business.nameHighlight}
-                  </div>
-                  <h2 className="text-2xl sm:text-3xl font-black text-white">
-                    Cartão Fidelidade Digital
-                  </h2>
-                  <p className="text-sm text-slate-300">
-                    Complete <strong>{siteConfig.business.loyaltyGoal} lavagens</strong> no{' '}
-                    {siteConfig.business.nameFirst} {siteConfig.business.nameHighlight} e ganhe{' '}
-                    <span className="text-[#00D4FF] font-bold">
-                      {siteConfig.business.loyaltyReward}!
-                    </span>
-                  </p>
-                  <p className="text-xs text-slate-400">
-                    {loyaltyStamps >= siteConfig.business.loyaltyGoal
-                      ? 'Parabéns! Você atingiu todos os selos e já pode resgatar sua lavagem grátis!'
-                      : `Você acumulou ${loyaltyStamps} de ${siteConfig.business.loyaltyGoal} selos.`}
-                  </p>
-                </div>
-
-                <div className="lg:col-span-5">
-                  <div className="grid grid-cols-5 gap-2.5 bg-[#020408]/90 p-4 rounded-2xl border border-blue-950">
-                    {Array.from(
-                      { length: siteConfig.business.loyaltyGoal },
-                      (_, idx) => idx + 1
-                    ).map((num) => {
-                      const earned = num <= loyaltyStamps;
-                      return (
-                        <div
-                          key={num}
-                          className={`aspect-square rounded-xl flex flex-col items-center justify-center border transition-all ${
-                            earned
-                              ? 'bg-gradient-to-b from-[#0066FF] to-[#0044AA] border-[#00D4FF] text-white shadow-[0_0_15px_rgba(0,212,255,0.35)]'
-                              : 'bg-[#060B14] border-blue-950 text-slate-600'
-                          }`}
-                        >
-                          {num === siteConfig.business.loyaltyGoal ? (
-                            <Award className="w-6 h-6" />
-                          ) : earned ? (
-                            <CheckCircle2 className="w-6 h-6" />
-                          ) : (
-                            <span className="font-black text-sm">{num}</span>
-                          )}
-                          <span className="text-[9px] font-bold uppercase mt-1">
-                            {num === siteConfig.business.loyaltyGoal ? 'Grátis' : `Selo ${num}`}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {loyaltyStamps >= siteConfig.business.loyaltyGoal && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLoyaltyStamps(0);
-                        showToast('Cortesia resgatada! Apresente o código CORTESIA-FARO no box.');
-                      }}
-                      className="w-full mt-3 py-2.5 rounded-xl font-extrabold text-xs bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] cursor-pointer"
-                    >
-                      Resgatar Lavagem Grátis Agora
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-
             {!isAdminAuthenticated ? (
-              <div className="space-y-6">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-2xl font-black text-white">
-                    Painel ADM • Configurações & Atendimentos
-                  </h2>
-                </div>
-                <AdminLockCard onUnlock={handleUnlockAdmin} />
-              </div>
+              <AdminLockCard onUnlock={handleUnlockAdmin} />
             ) : (
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-                <h2 className="text-2xl font-black text-white">
-                  Painel ADM • Configurações & Atendimentos
-                </h2>
-                <div className="flex flex-wrap gap-2">
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setActiveTab('feitos')}
@@ -2609,18 +2859,6 @@ export default function App() {
                   >
                     <Camera className="w-3.5 h-3.5" />
                     Ver Serviços Feitos
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowSiteEditor((prev) => !prev)}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition cursor-pointer ${
-                      showSiteEditor
-                        ? 'bg-[#00D4FF] text-[#020408] border-[#00D4FF]'
-                        : 'bg-[#060B14] hover:bg-[#0A1324] text-[#00D4FF] border-[#0088FF]/50'
-                    }`}
-                  >
-                    <Sliders className="w-3.5 h-3.5" />
-                    {showSiteEditor ? 'Ocultar Painel ADM' : 'Abrir Painel ADM'}
                   </button>
                   <button
                     type="button"
@@ -2640,36 +2878,92 @@ export default function App() {
                     <Lock className="w-3.5 h-3.5" />
                     Bloquear ADM
                   </button>
-                </div>
               </div>
 
-              {showSiteEditor && (
-                <div className="mb-8">
-                  <SiteEditorPanel
-                    config={siteConfig}
-                    onSave={handleSaveSiteConfig}
-                    onReset={handleResetSiteConfig}
-                  />
-                </div>
+              {/* Abas internas do Painel ADM */}
+              <div className="flex flex-wrap gap-2 bg-[#060B14]/95 p-2 rounded-2xl border border-blue-950">
+                <button
+                  type="button"
+                  onClick={() => setAdminSubTab('atendimentos')}
+                  className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
+                    adminSubTab === 'atendimentos'
+                      ? 'bg-gradient-to-r from-[#0055FF] to-[#0088FF] text-white shadow-[0_0_16px_rgba(0,119,255,0.45)]'
+                      : 'text-slate-400 hover:text-white hover:bg-blue-950/40'
+                  }`}
+                >
+                  <Car className="w-4 h-4" />
+                  Atendimentos & Box ({orders.length})
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setAdminSubTab('clientes')}
+                  className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
+                    adminSubTab === 'clientes'
+                      ? 'bg-gradient-to-r from-[#0055FF] to-[#0088FF] text-white shadow-[0_0_16px_rgba(0,119,255,0.45)]'
+                      : 'text-slate-400 hover:text-white hover:bg-blue-950/40'
+                  }`}
+                >
+                  <Users className="w-4 h-4" />
+                  Clientes ({customers.length})
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSiteEditor(true);
+                    setAdminSubTab('editor');
+                  }}
+                  className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
+                    adminSubTab === 'editor'
+                      ? 'bg-gradient-to-r from-[#0055FF] to-[#0088FF] text-white shadow-[0_0_16px_rgba(0,119,255,0.45)]'
+                      : 'text-slate-400 hover:text-white hover:bg-blue-950/40'
+                  }`}
+                >
+                  <Sliders className="w-4 h-4" />
+                  Editor do Site
+                </button>
+              </div>
+
+              {adminSubTab === 'atendimentos' && (
+                <AdminOrdersBoard
+                  orders={orders}
+                  washSteps={WASH_STEPS}
+                  onSetWashStep={handleSetWashStep}
+                  onUpdatePaymentStatus={handleUpdateOrderPayment}
+                  onDeleteOrder={handleDeleteOrder}
+                  onTrackOrder={(code) => {
+                    setTrackedOrderCode(code);
+                    setTrackQuery(code);
+                    setActiveTab('acompanhar');
+                  }}
+                  onOpenPayment={(order) => {
+                    setSelectedOrderForPayment(order);
+                    setBookingStep(4);
+                    setActiveTab('agendar');
+                  }}
+                />
               )}
 
-              <AdminOrdersBoard
-                orders={orders}
-                washSteps={WASH_STEPS}
-                onSetWashStep={handleSetWashStep}
-                onUpdatePaymentStatus={handleUpdateOrderPayment}
-                onDeleteOrder={handleDeleteOrder}
-                onTrackOrder={(code) => {
-                  setTrackedOrderCode(code);
-                  setTrackQuery(code);
-                  setActiveTab('acompanhar');
-                }}
-                onOpenPayment={(order) => {
-                  setSelectedOrderForPayment(order);
-                  setBookingStep(4);
-                  setActiveTab('agendar');
-                }}
-              />
+              {adminSubTab === 'clientes' && (
+                <AdminCustomersTab
+                  customers={customers}
+                  loyaltyGoal={siteConfig.business.loyaltyGoal}
+                  onAddCustomer={handleAddCustomer}
+                  onUpdateCustomer={handleUpdateCustomer}
+                  onIncrementWash={handleIncrementCustomerWash}
+                  onRedeemFreeWash={handleRedeemCustomerFreeWash}
+                  onDeleteCustomer={handleDeleteCustomer}
+                />
+              )}
+
+              {adminSubTab === 'editor' && showSiteEditor && (
+                <SiteEditorPanel
+                  config={siteConfig}
+                  onSave={handleSaveSiteConfig}
+                  onReset={handleResetSiteConfig}
+                />
+              )}
             </div>
             )}
           </section>
