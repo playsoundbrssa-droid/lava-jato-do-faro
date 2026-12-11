@@ -32,7 +32,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
     loyaltyReward: '1 Lavagem Simples 100% Grátis'
   },
   appearance: {
-    logoPath: '/logo-lava-jato-do-faro.png',
+    logoPath: './logo-lava-jato-do-faro.png',
     backgroundOpacity: 0.28,
     showSplashOnLoad: true,
     splashDurationMs: 2600

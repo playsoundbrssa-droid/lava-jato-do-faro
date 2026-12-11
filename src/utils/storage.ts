@@ -10,7 +10,7 @@ const LOYALTY_STORAGE_KEY = 'faro_loyalty_v4';
  */
 export function sanitizeImageSrc(src: string, fallback: string): string {
   const trimmed = src.trim();
-  if (/^\/[A-Za-z0-9._\-/]+$/.test(trimmed)) {
+  if (/^(?:\.?\/)(?!\/)[A-Za-z0-9._\-/]+$/.test(trimmed) && !trimmed.includes('..')) {
     return trimmed;
   }
   if (/^data:image\/(jpeg|jpg|png|webp|svg\+xml);(base64,|utf8,)/i.test(trimmed)) {
@@ -99,7 +99,10 @@ export function loadStoredConfig(defaultConfig: SiteConfig): SiteConfig {
             tipAmount: Number.isFinite(Number(item.tipAmount)) ? Math.max(0, Number(item.tipAmount)) : 0,
             category: item.category === 'moto' ? 'moto' : 'carro',
             imageUrl: sanitizeImageSrc(
-              item.imageUrl ?? defaultConfig.appearance.logoPath,
+              item.imageUrl === '/logo-lava-jato-do-faro.jpg' ||
+                item.imageUrl === '/logo-lava-jato-do-faro.png'
+                ? defaultConfig.appearance.logoPath
+                : (item.imageUrl ?? defaultConfig.appearance.logoPath),
               defaultConfig.appearance.logoPath
             )
           }))
@@ -114,7 +117,8 @@ export function loadStoredConfig(defaultConfig: SiteConfig): SiteConfig {
         ...defaultConfig.appearance,
         ...(parsed.appearance && typeof parsed.appearance === 'object' ? parsed.appearance : {}),
         logoPath: sanitizeImageSrc(
-          parsed.appearance?.logoPath === '/logo-lava-jato-do-faro.jpg'
+          parsed.appearance?.logoPath === '/logo-lava-jato-do-faro.jpg' ||
+            parsed.appearance?.logoPath === '/logo-lava-jato-do-faro.png'
             ? defaultConfig.appearance.logoPath
             : (parsed.appearance?.logoPath ?? defaultConfig.appearance.logoPath),
           defaultConfig.appearance.logoPath
