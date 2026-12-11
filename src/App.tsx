@@ -36,12 +36,15 @@ import {
   Volume2,
   VolumeX,
   Palette,
-  Receipt
+  Receipt,
+  DollarSign
 } from 'lucide-react';
 import { DEFAULT_SITE_CONFIG } from './config/siteConfig';
 import {
   CompletedServicePost,
   CustomerRecord,
+  FinanceEntry,
+  FinanceEntryType,
   NavTab,
   PanelSession,
   PaymentStatus,
@@ -56,6 +59,7 @@ import { buildPixPayload } from './utils/pix';
 import {
   CONFIG_STORAGE_KEY,
   CUSTOMERS_STORAGE_KEY,
+  FINANCE_STORAGE_KEY,
   LOYALTY_STORAGE_KEY,
   ORDERS_STORAGE_KEY,
   STAFF_STORAGE_KEY,
@@ -66,6 +70,7 @@ import {
   loadLoyaltyStamps,
   loadStoredConfig,
   loadStoredCustomers,
+  loadStoredFinanceEntries,
   loadStoredOrders,
   loadStoredStaffAccounts,
   normalizePlate,
@@ -73,6 +78,7 @@ import {
   saveLoyaltyStamps,
   saveStoredConfig,
   saveStoredCustomers,
+  saveStoredFinanceEntries,
   saveStoredOrders,
   saveStoredStaffAccounts,
   sanitizeImageSrc
@@ -92,6 +98,7 @@ import { AdminLockCard } from './components/AdminLockCard';
 import { AdminOrdersBoard } from './components/AdminOrdersBoard';
 import { AdminCustomersTab } from './components/AdminCustomersTab';
 import { AdminEmployeesTab } from './components/AdminEmployeesTab';
+import { AdminFinanceTab } from './components/AdminFinanceTab';
 import { VipLoyaltyCard } from './components/VipLoyaltyCard';
 import { ReceiptModal } from './components/ReceiptModal';
 import {
@@ -172,7 +179,7 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showSiteEditor, setShowSiteEditor] = useState(true);
   const [adminSubTab, setAdminSubTab] = useState<
-    'atendimentos' | 'clientes' | 'funcionarios' | 'editor'
+    'atendimentos' | 'clientes' | 'financas' | 'funcionarios' | 'editor'
   >('atendimentos');
   const [isMusicPlaying, setIsMusicPlaying] = useState(() => christmasMusicPlayer.isPlaying());
   const [staffAccounts, setStaffAccounts] = useState<StaffAccount[]>(() =>
@@ -413,6 +420,9 @@ export default function App() {
   const [loyaltyStamps, setLoyaltyStamps] = useState<number>(() =>
     loadLoyaltyStamps(0, siteConfig.business.loyaltyGoal)
   );
+  const [financeEntries, setFinanceEntries] = useState<FinanceEntry[]>(() =>
+    loadStoredFinanceEntries()
+  );
 
   useEffect(() => {
     saveStoredOrders(orders);
@@ -430,6 +440,10 @@ export default function App() {
     saveStoredStaffAccounts(staffAccounts);
   }, [staffAccounts]);
 
+  useEffect(() => {
+    saveStoredFinanceEntries(financeEntries);
+  }, [financeEntries]);
+
   // Garante que funcionário nunca permaneça em abas exclusivas de ADM e encerra sessão se for bloqueado/excluído
   useEffect(() => {
     if (!panelSession) return;
@@ -440,7 +454,11 @@ export default function App() {
         setPanelSession(null);
         return;
       }
-      if (adminSubTab === 'editor' || adminSubTab === 'funcionarios') {
+      if (
+        adminSubTab === 'editor' ||
+        adminSubTab === 'funcionarios' ||
+        adminSubTab === 'financas'
+      ) {
         setAdminSubTab('atendimentos');
       }
     }
@@ -455,6 +473,8 @@ export default function App() {
         setCustomers(loadStoredCustomers([]));
       } else if (e.key === STAFF_STORAGE_KEY) {
         setStaffAccounts(loadStoredStaffAccounts());
+      } else if (e.key === FINANCE_STORAGE_KEY) {
+        setFinanceEntries(loadStoredFinanceEntries());
       } else if (e.key === CONFIG_STORAGE_KEY) {
         setSiteConfig(loadStoredConfig(DEFAULT_SITE_CONFIG));
       } else if (e.key === LOYALTY_STORAGE_KEY) {
@@ -1155,6 +1175,41 @@ export default function App() {
     if (!isFullAdmin) return;
     setStaffAccounts((prev) => prev.filter((emp) => emp.id !== id));
     showToast('Funcionário removido do sistema.');
+  };
+
+  const handleAddFinanceEntry = (data: {
+    type: FinanceEntryType;
+    description: string;
+    category: string;
+    amount: number;
+    date: string;
+    paymentMethod: string;
+  }) => {
+    if (!isFullAdmin) return;
+    const entry: FinanceEntry = {
+      id: `fin-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      type: data.type,
+      description: data.description,
+      category: data.category,
+      amount: data.amount,
+      date: data.date,
+      paymentMethod: data.paymentMethod,
+      createdAt: new Date().toISOString()
+    };
+    setFinanceEntries((prev) => [entry, ...prev]);
+    showToast(
+      data.type === 'ganho'
+        ? 'Ganho extra registrado no fluxo financeiro!'
+        : data.type === 'despesa'
+        ? 'Despesa registrada no fluxo financeiro!'
+        : 'Perda registrada no balanço financeiro.'
+    );
+  };
+
+  const handleDeleteFinanceEntry = (id: string) => {
+    if (!isFullAdmin) return;
+    setFinanceEntries((prev) => prev.filter((item) => item.id !== id));
+    showToast('Lançamento financeiro removido.');
   };
 
   const handleUnlockPanel = (session: PanelSession) => {
@@ -3162,6 +3217,19 @@ export default function App() {
                   <>
                     <button
                       type="button"
+                      onClick={() => setAdminSubTab('financas')}
+                      className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
+                        adminSubTab === 'financas'
+                          ? 'bg-gradient-to-r from-red-700 to-red-500 text-white shadow-[0_0_16px_rgba(220,38,38,0.4)]'
+                          : 'text-slate-400 hover:text-white hover:bg-red-950/40'
+                      }`}
+                    >
+                      <DollarSign className="w-4 h-4" />
+                      Finanças
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => setAdminSubTab('funcionarios')}
                       className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
                         adminSubTab === 'funcionarios'
@@ -3222,6 +3290,15 @@ export default function App() {
                   onIncrementWash={handleIncrementCustomerWash}
                   onRedeemFreeWash={handleRedeemCustomerFreeWash}
                   onDeleteCustomer={handleDeleteCustomer}
+                />
+              )}
+
+              {isFullAdmin && adminSubTab === 'financas' && (
+                <AdminFinanceTab
+                  orders={orders}
+                  entries={financeEntries}
+                  onAddEntry={handleAddFinanceEntry}
+                  onDeleteEntry={handleDeleteFinanceEntry}
                 />
               )}
 
