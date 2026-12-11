@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { BusinessInfo, CompletedServicePost, WashOrder } from '../types';
 import { buildPixPayload } from '../utils/pix';
-import { compressImageFileToDataUri, sanitizeImageSrc } from '../utils/storage';
+import { compressImageFileToDataUri, copyToClipboard, sanitizeImageSrc } from '../utils/storage';
 
 interface PostServiceReviewFormProps {
   order: WashOrder;
@@ -74,9 +74,7 @@ export const PostServiceReviewForm: React.FC<PostServiceReviewFormProps> = ({
 
   const handleCopyTipPix = () => {
     if (!tipPixPayload) return;
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(tipPixPayload).catch(() => {});
-    }
+    void copyToClipboard(tipPixPayload);
     setCopiedTipPix(true);
     onNotify(`PIX da gorjeta (R$ ${tipAmount},00) copiado!`);
     setTimeout(() => setCopiedTipPix(false), 3000);
@@ -302,7 +300,7 @@ export const PostServiceReviewForm: React.FC<PostServiceReviewFormProps> = ({
                     type="text"
                     readOnly
                     value={tipPixPayload}
-                    className="bg-transparent text-xs text-slate-400 flex-1 focus:outline-none font-mono"
+                    className="bg-transparent text-xs text-slate-400 flex-1 min-w-0 focus:outline-none font-mono"
                   />
                   <button
                     type="button"

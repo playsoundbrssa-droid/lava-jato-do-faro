@@ -145,7 +145,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#020408] px-6 overflow-hidden transition-all duration-500 ${
+      className={`fixed inset-0 z-50 min-h-[100dvh] flex flex-col items-center justify-center bg-[#020408] px-6 py-8 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] overflow-y-auto overflow-x-hidden transition-all duration-500 ${
         exiting ? 'opacity-0 scale-105 pointer-events-none' : 'opacity-100 scale-100'
       }`}
     >

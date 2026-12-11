@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Car,
   Bike,
@@ -47,6 +47,7 @@ import {
   LOYALTY_STORAGE_KEY,
   ORDERS_STORAGE_KEY,
   clearStoredConfig,
+  copyToClipboard,
   generateOrderCode,
   loadLoyaltyStamps,
   loadStoredConfig,
@@ -143,6 +144,26 @@ export default function App() {
     loadAdminSession()
   );
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const hasMountedRef = useRef(false);
+  const bookingTopRef = useRef<HTMLElement | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const scrollToTop = () => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    requestAnimationFrame(() => {
+      if (bookingTopRef.current) {
+        bookingTopRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      try {
+        window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+      } catch {
+        window.scrollTo(0, 0);
+      }
+    });
+  };
 
   // Categorias Carro / Moto na Home e no Catálogo
   const [homeCategory, setHomeCategory] = useState<ServiceCategory>('carro');
@@ -317,11 +338,23 @@ export default function App() {
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
     setToast({ message, type });
-    setTimeout(() => {
+    toastTimerRef.current = setTimeout(() => {
       setToast(null);
+      toastTimerRef.current = null;
     }, 4000);
   };
+
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    scrollToTop();
+  }, [activeTab, bookingStep]);
 
   const calculatePrice = (vType: VehicleTypeId, sId: string): number => {
     const vehicle =
@@ -371,7 +404,7 @@ export default function App() {
     }));
     setBookingStep(1);
     setActiveTab('agendar');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTop();
   };
 
   const handleNextBookingStep = () => {
@@ -403,6 +436,7 @@ export default function App() {
 
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
+      scrollToTop();
       return;
     }
 
@@ -428,6 +462,7 @@ export default function App() {
 
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
+      scrollToTop();
       return;
     }
 
@@ -464,7 +499,6 @@ export default function App() {
     setPaymentMethod(siteConfig.business.pixKey.trim() ? 'pix' : 'pickup');
     showToast(`Agendamento confirmado! Código ${newCode} gerado com sucesso.`);
     setBookingStep(4);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSearchOrder = (e: React.FormEvent) => {
@@ -653,9 +687,7 @@ export default function App() {
 
   const copyPixCode = () => {
     if (!pixPayload) return;
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(pixPayload).catch(() => {});
-    }
+    void copyToClipboard(pixPayload);
     setCopiedPix(true);
     showToast('Código PIX Copia e Cola copiado para a área de transferência!');
     setTimeout(() => setCopiedPix(false), 3000);
@@ -737,7 +769,7 @@ export default function App() {
   }, [siteConfig.completedServices]);
 
   return (
-    <div className="relative min-h-screen bg-[#020408] text-slate-100 font-sans selection:bg-[#0077FF] selection:text-white flex flex-col overflow-x-hidden">
+    <div className="relative min-h-[100dvh] bg-[#020408] text-slate-100 font-sans selection:bg-[#0077FF] selection:text-white flex flex-col overflow-x-clip pb-[env(safe-area-inset-bottom)]">
       {/* ==================== FUNDO FIXO ESCURO & AZUL ==================== */}
       <DarkBlueBackground
         imageUrl={logoUrl}
@@ -759,7 +791,7 @@ export default function App() {
 
       {/* NOTIFICAÇÃO TOAST */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 animate-bounce">
+        <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-md z-50 pb-[env(safe-area-inset-bottom)] animate-bounce">
           <div
             className={`flex items-center gap-3 px-5 py-3.5 rounded-xl border shadow-2xl backdrop-blur-md ${
               toast.type === 'error'
@@ -778,7 +810,7 @@ export default function App() {
       )}
 
       {/* NAVBAR FIXA */}
-      <header className="sticky top-0 z-40 bg-[#020408]/85 backdrop-blur-xl border-b border-blue-950/80">
+      <header className="sticky top-0 z-40 bg-[#020408]/85 backdrop-blur-xl border-b border-blue-950/80 pt-[env(safe-area-inset-top)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-2">
           <button
             type="button"
@@ -1446,7 +1478,10 @@ export default function App() {
 
         {/* ==================== SEÇÃO: AGENDAMENTO ==================== */}
         {activeTab === 'agendar' && (
-          <section className="py-12 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+          <section
+            ref={bookingTopRef}
+            className="py-12 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-24"
+          >
             <div className="mb-8">
               <span className="text-xs font-bold uppercase tracking-widest text-[#00D4FF]">
                 {bookingStep === 4
@@ -2078,7 +2113,7 @@ export default function App() {
                                       type="text"
                                       readOnly
                                       value={pixPayload}
-                                      className="bg-transparent text-xs text-slate-400 flex-1 focus:outline-none font-mono"
+                                      className="bg-transparent text-xs text-slate-400 flex-1 min-w-0 focus:outline-none font-mono"
                                     />
                                     <button
                                       type="button"
