@@ -30,13 +30,11 @@ import {
   MessageSquareQuote,
   HeartHandshake,
   Lock,
-  Snowflake,
-  Users
+  Snowflake
 } from 'lucide-react';
 import { DEFAULT_SITE_CONFIG } from './config/siteConfig';
 import {
   CompletedServicePost,
-  CustomerRecord,
   NavTab,
   PaymentStatus,
   ServiceCategory,
@@ -47,21 +45,16 @@ import {
 import { buildPixPayload } from './utils/pix';
 import {
   CONFIG_STORAGE_KEY,
-  CUSTOMERS_STORAGE_KEY,
   LOYALTY_STORAGE_KEY,
   ORDERS_STORAGE_KEY,
   clearStoredConfig,
   copyToClipboard,
-  formatCpf,
   generateOrderCode,
   loadLoyaltyStamps,
   loadStoredConfig,
-  loadStoredCustomers,
   loadStoredOrders,
-  normalizePlate,
   saveLoyaltyStamps,
   saveStoredConfig,
-  saveStoredCustomers,
   saveStoredOrders,
   sanitizeImageSrc
 } from './utils/storage';
@@ -78,7 +71,6 @@ import { CompletedServicesSection } from './components/CompletedServicesSection'
 import { PostServiceReviewForm } from './components/PostServiceReviewForm';
 import { AdminLockCard } from './components/AdminLockCard';
 import { AdminOrdersBoard } from './components/AdminOrdersBoard';
-import { AdminCustomersTab } from './components/AdminCustomersTab';
 import { loadAdminSession, saveAdminSession } from './utils/adminAuth';
 
 const WASH_STEPS = [
@@ -151,10 +143,6 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('inicio');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showSiteEditor, setShowSiteEditor] = useState(true);
-  const [adminSubTab, setAdminSubTab] = useState<'atendimentos' | 'clientes' | 'editor'>(
-    'atendimentos'
-  );
-  const [loyaltyPlateSearch, setLoyaltyPlateSearch] = useState('');
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() =>
     loadAdminSession()
   );
@@ -283,14 +271,12 @@ export default function App() {
     date: daysList[0].fullDate,
     time: siteConfig.timeSlots.find((t) => !t.busy)?.time ?? '',
     customerName: '',
-    customerPhone: '',
-    customerCpf: ''
+    customerPhone: ''
   });
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
-  // Pedidos, Clientes & Fidelidade persistidos (iniciam vazios — sem dados fictícios)
+  // Pedidos & Fidelidade persistidos (iniciam vazios — sem dados fictícios)
   const [orders, setOrders] = useState<WashOrder[]>(() => loadStoredOrders([]));
-  const [customers, setCustomers] = useState<CustomerRecord[]>(() => loadStoredCustomers([]));
   const [loyaltyStamps, setLoyaltyStamps] = useState<number>(() =>
     loadLoyaltyStamps(0, siteConfig.business.loyaltyGoal)
   );
@@ -298,10 +284,6 @@ export default function App() {
   useEffect(() => {
     saveStoredOrders(orders);
   }, [orders]);
-
-  useEffect(() => {
-    saveStoredCustomers(customers);
-  }, [customers]);
 
   useEffect(() => {
     saveLoyaltyStamps(loyaltyStamps);
@@ -312,8 +294,6 @@ export default function App() {
     const handleStorageSync = (e: StorageEvent) => {
       if (e.key === ORDERS_STORAGE_KEY) {
         setOrders(loadStoredOrders([]));
-      } else if (e.key === CUSTOMERS_STORAGE_KEY) {
-        setCustomers(loadStoredCustomers([]));
       } else if (e.key === CONFIG_STORAGE_KEY) {
         setSiteConfig(loadStoredConfig(DEFAULT_SITE_CONFIG));
       } else if (e.key === LOYALTY_STORAGE_KEY) {
@@ -476,10 +456,6 @@ export default function App() {
     if (bookingData.customerPhone.replace(/\D/g, '').length < 10) {
       errors.customerPhone = 'Informe um WhatsApp válido com DDD';
     }
-    const cpfDigits = bookingData.customerCpf.replace(/\D/g, '');
-    if (bookingData.customerCpf.trim() && cpfDigits.length !== 11) {
-      errors.customerCpf = 'Informe um CPF válido com 11 dígitos';
-    }
 
     const serviceObj = siteConfig.services.find((s) => s.id === bookingData.serviceId);
     if (!serviceObj) {
@@ -505,7 +481,6 @@ export default function App() {
       category: bookingData.category,
       customerName: bookingData.customerName.trim(),
       customerPhone: bookingData.customerPhone.trim(),
-      customerCpf: cpfDigits.length === 11 ? formatCpf(cpfDigits) : undefined,
       vehicleType: bookingData.vehicleType,
       vehicleModel: bookingData.vehicleModel.trim(),
       plate: bookingData.plate.trim().toUpperCase(),
@@ -521,81 +496,12 @@ export default function App() {
     };
 
     setOrders((prev) => [newOrder, ...prev]);
-    upsertCustomerFromOrder(newOrder, false);
     setTrackedOrderCode(newCode);
     setTrackQuery(newCode);
     setSelectedOrderForPayment(newOrder);
     setPaymentMethod(siteConfig.business.pixKey.trim() ? 'pix' : 'pickup');
     showToast(`Agendamento confirmado! Código ${newCode} gerado com sucesso.`);
     setBookingStep(4);
-  };
-
-  const upsertCustomerFromOrder = (order: WashOrder, awardWash: boolean): boolean => {
-    const goal = Math.max(1, siteConfig.business.loyaltyGoal);
-    const targetPlate = normalizePlate(order.plate);
-    const now = new Date();
-    const dateBr = `${String(now.getDate()).padStart(2, '0')}/${String(
-      now.getMonth() + 1
-    ).padStart(2, '0')}/${now.getFullYear()}`;
-    let earnedFreeNow = false;
-
-    setCustomers((prev) => {
-      const idx = prev.findIndex((c) => normalizePlate(c.plate) === targetPlate);
-      if (idx === -1) {
-        const nextStamps = awardWash ? 1 : 0;
-        const nextFree = nextStamps >= goal ? 1 : 0;
-        if (nextFree > 0) earnedFreeNow = true;
-        const created: CustomerRecord = {
-          id: `cli-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-          name: order.customerName,
-          cpf: order.customerCpf ?? '',
-          plate: order.plate,
-          phone: order.customerPhone,
-          category: order.category,
-          vehicleModel: order.vehicleModel,
-          totalWashes: awardWash ? 1 : 0,
-          loyaltyStamps: nextStamps,
-          freeWashesAvailable: nextFree,
-          freeWashesRedeemed: 0,
-          lastWashDate: awardWash ? dateBr : null,
-          createdAt: now.toISOString()
-        };
-        return [created, ...prev];
-      }
-
-      return prev.map((c, i) => {
-        if (i !== idx) return c;
-        if (!awardWash) {
-          return {
-            ...c,
-            name: order.customerName || c.name,
-            cpf: order.customerCpf || c.cpf,
-            phone: order.customerPhone || c.phone,
-            vehicleModel: order.vehicleModel || c.vehicleModel,
-            category: order.category
-          };
-        }
-        const nextStamps = c.loyaltyStamps + 1;
-        const prevBuckets = Math.floor(c.loyaltyStamps / goal);
-        const nextBuckets = Math.floor(nextStamps / goal);
-        const addedFree = Math.max(0, nextBuckets - prevBuckets);
-        if (addedFree > 0) earnedFreeNow = true;
-        return {
-          ...c,
-          name: order.customerName || c.name,
-          cpf: order.customerCpf || c.cpf,
-          phone: order.customerPhone || c.phone,
-          vehicleModel: order.vehicleModel || c.vehicleModel,
-          category: order.category,
-          totalWashes: c.totalWashes + 1,
-          loyaltyStamps: nextStamps,
-          freeWashesAvailable: c.freeWashesAvailable + addedFree,
-          lastWashDate: dateBr
-        };
-      });
-    });
-
-    return earnedFreeNow;
   };
 
   const handleSearchOrder = (e: React.FormEvent) => {
@@ -651,13 +557,6 @@ export default function App() {
 
     if (shouldAwardLoyalty) {
       setLoyaltyStamps((s) => Math.min(siteConfig.business.loyaltyGoal, s + 1));
-      const earnedFree = upsertCustomerFromOrder(currentOrder, true);
-      if (earnedFree) {
-        showToast(
-          `${currentOrder.customerName} (${currentOrder.plate}) completou ${siteConfig.business.loyaltyGoal} lavagens e ganhou 1 lavagem grátis!`
-        );
-        return;
-      }
     }
 
     if (clampedStep === 5) {
@@ -669,124 +568,6 @@ export default function App() {
         `${currentOrder.vehicleModel} atualizado para: ${WASH_STEPS[clampedStep - 1].title}`
       );
     }
-  };
-
-  const handleAddCustomer = (data: {
-    name: string;
-    cpf: string;
-    plate: string;
-    phone: string;
-    vehicleModel: string;
-    category: ServiceCategory;
-    initialWashes: number;
-  }) => {
-    if (!isAdminAuthenticated) return;
-    const normPlate = normalizePlate(data.plate);
-    if (customers.some((c) => normalizePlate(c.plate) === normPlate)) {
-      showToast('Já existe um cliente cadastrado com esta placa.', 'error');
-      return;
-    }
-    const goal = Math.max(1, siteConfig.business.loyaltyGoal);
-    const washes = Math.max(0, data.initialWashes);
-    const freeAvail = Math.floor(washes / goal);
-    const now = new Date();
-    const dateBr = `${String(now.getDate()).padStart(2, '0')}/${String(
-      now.getMonth() + 1
-    ).padStart(2, '0')}/${now.getFullYear()}`;
-
-    const newCustomer: CustomerRecord = {
-      id: `cli-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      name: data.name,
-      cpf: data.cpf,
-      plate: data.plate,
-      phone: data.phone,
-      category: data.category,
-      vehicleModel: data.vehicleModel,
-      totalWashes: washes,
-      loyaltyStamps: washes,
-      freeWashesAvailable: freeAvail,
-      freeWashesRedeemed: 0,
-      lastWashDate: washes > 0 ? dateBr : null,
-      createdAt: now.toISOString()
-    };
-
-    setCustomers((prev) => [newCustomer, ...prev]);
-    showToast(`Cliente ${data.name} (${data.plate}) cadastrado com sucesso!`);
-  };
-
-  const handleUpdateCustomer = (id: string, patch: Partial<CustomerRecord>) => {
-    if (!isAdminAuthenticated) return;
-    setCustomers((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
-    showToast('Dados do cliente atualizados!');
-  };
-
-  const handleIncrementCustomerWash = (id: string, delta: 1 | -1) => {
-    if (!isAdminAuthenticated) return;
-    const target = customers.find((c) => c.id === id);
-    if (!target) return;
-
-    const goal = Math.max(1, siteConfig.business.loyaltyGoal);
-    const now = new Date();
-    const dateBr = `${String(now.getDate()).padStart(2, '0')}/${String(
-      now.getMonth() + 1
-    ).padStart(2, '0')}/${now.getFullYear()}`;
-
-    const nextTotal = Math.max(0, target.totalWashes + delta);
-    const nextStamps = Math.max(0, target.loyaltyStamps + delta);
-    const prevBuckets = Math.floor(target.loyaltyStamps / goal);
-    const nextBuckets = Math.floor(nextStamps / goal);
-    const nextFree = Math.max(0, target.freeWashesAvailable + (nextBuckets - prevBuckets));
-
-    setCustomers((prev) =>
-      prev.map((c) =>
-        c.id === id
-          ? {
-              ...c,
-              totalWashes: nextTotal,
-              loyaltyStamps: nextStamps,
-              freeWashesAvailable: nextFree,
-              lastWashDate: delta > 0 ? dateBr : c.lastWashDate
-            }
-          : c
-      )
-    );
-
-    if (delta > 0 && nextBuckets > prevBuckets) {
-      showToast(`${target.name} completou ${goal} lavagens e ganhou 1 lavagem grátis!`);
-    } else {
-      showToast(
-        delta > 0
-          ? `+1 lavagem registrada para ${target.name} (${Math.min(goal, nextStamps)}/${goal}).`
-          : `Lavagem removida de ${target.name}.`
-      );
-    }
-  };
-
-  const handleRedeemCustomerFreeWash = (id: string) => {
-    if (!isAdminAuthenticated) return;
-    const target = customers.find((c) => c.id === id);
-    if (!target) return;
-    const goal = Math.max(1, siteConfig.business.loyaltyGoal);
-
-    setCustomers((prev) =>
-      prev.map((c) =>
-        c.id === id
-          ? {
-              ...c,
-              loyaltyStamps: Math.max(0, c.loyaltyStamps - goal),
-              freeWashesAvailable: Math.max(0, c.freeWashesAvailable - 1),
-              freeWashesRedeemed: c.freeWashesRedeemed + 1
-            }
-          : c
-      )
-    );
-    showToast(`Lavagem grátis resgatada para ${target.name} (${target.plate})!`);
-  };
-
-  const handleDeleteCustomer = (id: string) => {
-    if (!isAdminAuthenticated) return;
-    setCustomers((prev) => prev.filter((c) => c.id !== id));
-    showToast('Cliente removido do cadastro.');
   };
 
   const handleAdvanceWashStep = (orderCode: string) => {
@@ -927,16 +708,9 @@ export default function App() {
     clearStoredConfig();
     setSiteConfig(DEFAULT_SITE_CONFIG);
     setOrders([]);
-    setCustomers([]);
     setLoyaltyStamps(0);
     showToast('Todos os dados foram limpos.');
   };
-
-  const loyaltyPlateCustomer = useMemo(() => {
-    const target = normalizePlate(loyaltyPlateSearch);
-    if (target.length < 7) return null;
-    return customers.find((c) => normalizePlate(c.plate) === target) ?? null;
-  }, [customers, loyaltyPlateSearch]);
 
   const handleUnlockAdmin = () => {
     saveAdminSession(true);
@@ -998,8 +772,8 @@ export default function App() {
   }, [siteConfig.completedServices]);
 
   return (
-    <div className="relative min-h-[100dvh] bg-[#040203] text-slate-100 font-sans selection:bg-red-600 selection:text-white flex flex-col overflow-x-clip pb-[env(safe-area-inset-bottom)]">
-      {/* ==================== FUNDO FIXO ESCURO & VERMELHO NATALINO ==================== */}
+    <div className="relative min-h-[100dvh] bg-[#020408] text-slate-100 font-sans selection:bg-[#0077FF] selection:text-white flex flex-col overflow-x-clip pb-[env(safe-area-inset-bottom)]">
+      {/* ==================== FUNDO FIXO ESCURO & AZUL ==================== */}
       <DarkBlueBackground
         imageUrl={logoUrl}
         opacity={siteConfig.appearance.backgroundOpacity}
@@ -1026,13 +800,13 @@ export default function App() {
             className={`flex items-center gap-3 px-5 py-3.5 rounded-xl border shadow-2xl backdrop-blur-md ${
               toast.type === 'error'
                 ? 'bg-slate-950/95 border-red-500/70 text-red-200'
-                : 'bg-[#0D0507]/95 border-red-500/70 text-white shadow-[0_0_25px_rgba(220,38,38,0.35)]'
+                : 'bg-[#060B14]/95 border-[#00D4FF]/70 text-white shadow-[0_0_25px_rgba(0,180,255,0.3)]'
             }`}
           >
             {toast.type === 'error' ? (
               <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
             ) : (
-              <CheckCircle2 className="w-5 h-5 text-amber-300 shrink-0" />
+              <CheckCircle2 className="w-5 h-5 text-[#00D4FF] shrink-0" />
             )}
             <span className="text-sm font-medium">{toast.message}</span>
           </div>
@@ -1040,7 +814,7 @@ export default function App() {
       )}
 
       {/* NAVBAR FIXA */}
-      <header className="sticky top-0 z-40 bg-[#040203]/85 backdrop-blur-xl border-b border-red-950/80 pt-[env(safe-area-inset-top)]">
+      <header className="sticky top-0 z-40 bg-[#020408]/85 backdrop-blur-xl border-b border-blue-950/80 pt-[env(safe-area-inset-top)]">
         <ChristmasLightsBanner />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-2">
           <button
@@ -1051,17 +825,17 @@ export default function App() {
             <FaroWolfBadge src={logoUrl} size="sm" />
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="font-black text-lg sm:text-xl tracking-wider uppercase bg-gradient-to-r from-white via-amber-100 to-red-400 bg-clip-text text-transparent">
+                <span className="font-black text-lg sm:text-xl tracking-wider uppercase bg-gradient-to-r from-white via-sky-100 to-[#00D4FF] bg-clip-text text-transparent">
                   {siteConfig.business.nameFirst}
                 </span>
               </div>
-              <span className="block text-xs font-extrabold tracking-[0.22em] text-red-500 uppercase -mt-1">
+              <span className="block text-xs font-extrabold tracking-[0.22em] text-[#0088FF] uppercase -mt-1">
                 {siteConfig.business.nameHighlight}
               </span>
             </div>
           </button>
 
-          <nav className="hidden xl:flex items-center gap-1 bg-[#0D0507]/90 p-1.5 rounded-full border border-red-950">
+          <nav className="hidden xl:flex items-center gap-1 bg-[#060B14]/90 p-1.5 rounded-full border border-blue-950">
             {navItems.map((item) => {
               const isActive = activeTab === item.id;
               return (
@@ -1071,8 +845,8 @@ export default function App() {
                   onClick={() => handleSelectNavTab(item.id)}
                   className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all duration-200 cursor-pointer whitespace-nowrap ${
                     isActive
-                      ? 'bg-gradient-to-r from-red-700 to-red-500 text-white shadow-[0_0_18px_rgba(220,38,38,0.55)]'
-                      : 'text-slate-400 hover:text-white hover:bg-red-950/50'
+                      ? 'bg-gradient-to-r from-[#0055FF] to-[#0088FF] text-white shadow-[0_0_18px_rgba(0,119,255,0.55)]'
+                      : 'text-slate-400 hover:text-white hover:bg-blue-950/50'
                   }`}
                 >
                   {item.label}
@@ -1088,16 +862,16 @@ export default function App() {
                 setBookingStep(1);
                 setActiveTab('agendar');
               }}
-              className="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm bg-gradient-to-r from-red-700 via-red-600 to-red-500 text-white hover:brightness-110 transition-all shadow-[0_0_22px_rgba(220,38,38,0.45)] cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-bold text-sm bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] hover:brightness-110 transition-all shadow-[0_0_22px_rgba(0,180,255,0.4)] cursor-pointer"
             >
-              <Zap className="w-4 h-4 fill-current text-amber-300" />
+              <Zap className="w-4 h-4 fill-current" />
               Agendar Agora
             </button>
 
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="xl:hidden p-2.5 rounded-xl bg-[#0D0507] border border-red-950 text-slate-300 hover:text-white cursor-pointer"
+              className="xl:hidden p-2.5 rounded-xl bg-[#060B14] border border-blue-950 text-slate-300 hover:text-white cursor-pointer"
               aria-label="Abrir menu"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -1106,7 +880,7 @@ export default function App() {
         </div>
 
         {mobileMenuOpen && (
-          <div className="xl:hidden bg-[#0D0507] border-b border-red-950 px-4 pt-3 pb-5 space-y-2">
+          <div className="xl:hidden bg-[#060B14] border-b border-blue-950 px-4 pt-3 pb-5 space-y-2">
             {navItems.map((item) => (
               <button
                 type="button"
@@ -1117,8 +891,8 @@ export default function App() {
                 }}
                 className={`w-full text-left px-4 py-3 rounded-xl font-semibold text-sm flex items-center justify-between ${
                   activeTab === item.id
-                    ? 'bg-red-600/20 text-red-300 border border-red-500/40'
-                    : 'text-slate-300 hover:bg-red-950/40'
+                    ? 'bg-[#0066FF]/20 text-[#00D4FF] border border-[#0088FF]/40'
+                    : 'text-slate-300 hover:bg-blue-950/40'
                 }`}
               >
                 {item.label}
@@ -1132,9 +906,9 @@ export default function App() {
                 setActiveTab('agendar');
                 setMobileMenuOpen(false);
               }}
-              className="w-full mt-2 py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-red-700 to-red-500 text-white flex items-center justify-center gap-2"
+              className="w-full mt-2 py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] flex items-center justify-center gap-2"
             >
-              <Zap className="w-4 h-4 fill-current text-amber-300" />
+              <Zap className="w-4 h-4 fill-current" />
               Agendar Agora
             </button>
           </div>
@@ -1146,21 +920,21 @@ export default function App() {
         {/* ==================== SEÇÃO: INÍCIO ==================== */}
         {activeTab === 'inicio' && (
           <div>
-            <section className="relative overflow-hidden pt-12 pb-20 lg:pt-20 lg:pb-28 border-b border-red-950/70">
-              <div className="absolute top-0 left-1/4 w-96 h-96 bg-red-600/20 rounded-full blur-[130px] pointer-events-none" />
-              <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-amber-500/15 rounded-full blur-[130px] pointer-events-none" />
+            <section className="relative overflow-hidden pt-12 pb-20 lg:pt-20 lg:pb-28 border-b border-blue-950/70">
+              <div className="absolute top-0 left-1/4 w-96 h-96 bg-[#0066FF]/20 rounded-full blur-[130px] pointer-events-none" />
+              <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-[#00D4FF]/15 rounded-full blur-[130px] pointer-events-none" />
 
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
                 <div className="grid lg:grid-cols-12 gap-12 items-center">
                   <div className="lg:col-span-7 space-y-6 text-center lg:text-left">
-                    <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#0D0507]/90 border border-red-500/50 text-amber-200 text-xs font-bold uppercase tracking-wider shadow-[0_0_18px_rgba(220,38,38,0.28)]">
-                      <Sparkles className="w-3.5 h-3.5 text-red-400" />
+                    <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#060B14]/90 border border-[#0088FF]/50 text-[#00D4FF] text-xs font-bold uppercase tracking-wider shadow-[0_0_18px_rgba(0,119,255,0.25)]">
+                      <Sparkles className="w-3.5 h-3.5" />
                       {siteConfig.business.heroBadge}
                     </div>
 
                     <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.1] text-white">
                       {siteConfig.business.heroTitlePrefix}{' '}
-                      <span className="bg-gradient-to-r from-red-500 via-red-400 to-amber-300 bg-clip-text text-transparent">
+                      <span className="bg-gradient-to-r from-[#0066FF] via-[#0099FF] to-[#00D4FF] bg-clip-text text-transparent">
                         {siteConfig.business.heroTitleHighlight}
                       </span>{' '}
                       {siteConfig.business.heroTitleSuffix}
@@ -1181,7 +955,7 @@ export default function App() {
                           setBookingStep(1);
                           setActiveTab('agendar');
                         }}
-                        className="w-full sm:w-auto px-8 py-4 rounded-xl font-extrabold text-base bg-gradient-to-r from-red-700 via-red-600 to-red-500 hover:brightness-110 text-white transition-all shadow-[0_0_32px_rgba(220,38,38,0.5)] flex items-center justify-center gap-2.5 cursor-pointer"
+                        className="w-full sm:w-auto px-8 py-4 rounded-xl font-extrabold text-base bg-gradient-to-r from-[#0055FF] to-[#0099FF] hover:from-[#0077FF] hover:to-[#00D4FF] hover:text-[#020408] text-white transition-all shadow-[0_0_32px_rgba(0,119,255,0.5)] flex items-center justify-center gap-2.5 cursor-pointer"
                       >
                         <Calendar className="w-5 h-5" />
                         Agendar Carro ou Moto
@@ -1190,18 +964,18 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setActiveTab('feitos')}
-                        className="w-full sm:w-auto px-8 py-4 rounded-xl font-bold text-base bg-[#0D0507]/90 hover:bg-[#1A080C] text-white border border-red-900/70 hover:border-red-400/60 transition-all flex items-center justify-center gap-2.5 cursor-pointer"
+                        className="w-full sm:w-auto px-8 py-4 rounded-xl font-bold text-base bg-[#060B14]/90 hover:bg-[#0A1220] text-white border border-blue-900/70 hover:border-[#00D4FF]/60 transition-all flex items-center justify-center gap-2.5 cursor-pointer"
                       >
-                        <Camera className="w-5 h-5 text-red-400" />
+                        <Camera className="w-5 h-5 text-[#00D4FF]" />
                         Ver Serviços Feitos
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-4 pt-6 border-t border-red-950/80 max-w-xl mx-auto lg:mx-0">
+                    <div className="grid grid-cols-3 gap-4 pt-6 border-t border-blue-950/80 max-w-xl mx-auto lg:mx-0">
                       <div>
                         <div className="flex items-center justify-center lg:justify-start gap-1 text-2xl sm:text-3xl font-black text-white">
                           {averageRatingFromPosts ?? siteConfig.business.ratingScore}{' '}
-                          <Star className="w-5 h-5 text-amber-400 fill-amber-400" />
+                          <Star className="w-5 h-5 text-[#00D4FF] fill-[#00D4FF]" />
                         </div>
                         <p className="text-xs sm:text-sm text-slate-400 mt-0.5">Avaliação média</p>
                       </div>
@@ -1214,7 +988,7 @@ export default function App() {
                         </p>
                       </div>
                       <div>
-                        <div className="text-2xl sm:text-3xl font-black text-red-400">100%</div>
+                        <div className="text-2xl sm:text-3xl font-black text-[#00D4FF]">100%</div>
                         <p className="text-xs sm:text-sm text-slate-400 mt-0.5">Hora marcada</p>
                       </div>
                     </div>
@@ -1224,24 +998,24 @@ export default function App() {
                   <div className="lg:col-span-5 flex flex-col items-center space-y-5">
                     <div className="relative flex flex-col items-center text-center">
                       <div
-                        className="absolute inset-4 rounded-full bg-red-600/20 blur-[70px] pointer-events-none"
+                        className="absolute inset-4 rounded-full bg-[#0066FF]/20 blur-[70px] pointer-events-none"
                         aria-hidden="true"
                       />
-                      <span className="relative z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-600/20 border border-red-400/50 text-amber-200 text-[11px] font-extrabold uppercase tracking-wider mb-2">
-                        <Snowflake className="w-3.5 h-3.5 text-red-400" />
+                      <span className="relative z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-500/15 border border-red-400/40 text-amber-200 text-[11px] font-extrabold uppercase tracking-wider mb-2">
+                        <Snowflake className="w-3.5 h-3.5 text-[#00D4FF]" />
                         Edição Especial de Natal
                       </span>
                       <FaroWolfBadge src={logoUrl} size="xl" />
                     </div>
 
-                    <div className="w-full relative bg-gradient-to-b from-[#1A080C]/85 via-[#110508]/90 to-[#090305]/95 backdrop-blur-xl rounded-3xl p-5 sm:p-6 border border-red-500/35 shadow-[0_0_45px_rgba(220,38,38,0.22)]">
-                      <div className="absolute inset-x-10 top-0 h-px bg-gradient-to-r from-red-600 via-amber-300 to-red-600" />
+                    <div className="w-full relative bg-gradient-to-b from-[#0A1222]/85 via-[#070E1B]/90 to-[#04070E]/95 backdrop-blur-xl rounded-3xl p-5 sm:p-6 border border-red-500/30 shadow-[0_0_45px_rgba(0,102,255,0.22)]">
+                      <div className="absolute inset-x-10 top-0 h-px bg-gradient-to-r from-red-500 via-[#00D4FF] to-red-500" />
 
                       {activeTrackedOrder ? (
-                        <div className="bg-[#040203]/90 rounded-2xl p-4 border border-red-950">
+                        <div className="bg-[#020408]/90 rounded-2xl p-4 border border-blue-950">
                           <div className="flex items-center justify-between text-xs mb-3">
-                            <span className="flex items-center gap-1.5 font-bold text-red-400">
-                              <span className="w-2 h-2 rounded-full bg-red-400 animate-ping" />
+                            <span className="flex items-center gap-1.5 font-bold text-[#00D4FF]">
+                              <span className="w-2 h-2 rounded-full bg-[#00D4FF] animate-ping" />
                               BOX EM OPERAÇÃO
                             </span>
                             <span className="text-slate-400 font-mono">{activeTrackedOrder.code}</span>
@@ -1259,21 +1033,21 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => setActiveTab('acompanhar')}
-                              className="px-3 py-1.5 rounded-lg bg-red-600/20 text-red-300 border border-red-500/40 text-xs font-bold hover:bg-red-600 hover:text-white transition cursor-pointer shrink-0"
+                              className="px-3 py-1.5 rounded-lg bg-[#0066FF]/20 text-[#00D4FF] border border-[#0088FF]/40 text-xs font-bold hover:bg-[#0077FF] hover:text-white transition cursor-pointer shrink-0"
                             >
                               Ver ao vivo
                             </button>
                           </div>
-                          <div className="w-full bg-red-950/60 h-2 rounded-full mt-3 overflow-hidden">
+                          <div className="w-full bg-slate-900 h-2 rounded-full mt-3 overflow-hidden">
                             <div
-                              className="bg-gradient-to-r from-red-700 via-red-500 to-amber-400 h-full rounded-full transition-all duration-500"
+                              className="bg-gradient-to-r from-[#0055FF] to-[#00D4FF] h-full rounded-full transition-all duration-500"
                               style={{ width: `${(activeTrackedOrder.currentStep / 5) * 100}%` }}
                             />
                           </div>
                         </div>
                       ) : (
-                        <div className="bg-[#040203]/90 rounded-2xl p-4 border border-red-950 text-center space-y-1.5">
-                          <p className="text-xs font-bold text-red-400 uppercase tracking-wider">
+                        <div className="bg-[#020408]/90 rounded-2xl p-4 border border-blue-950 text-center space-y-1.5">
+                          <p className="text-xs font-bold text-[#00D4FF] uppercase tracking-wider">
                             Box Disponível
                           </p>
                           <p className="text-xs text-slate-400">
@@ -1289,9 +1063,9 @@ export default function App() {
                             handleSwitchCatalogCategory('carro');
                             setActiveTab('servicos');
                           }}
-                          className="p-3 rounded-xl bg-[#0D0507] hover:bg-[#1A080C] border border-red-950 text-left transition group cursor-pointer"
+                          className="p-3 rounded-xl bg-[#060B14] hover:bg-[#0A1324] border border-blue-950 text-left transition group cursor-pointer"
                         >
-                          <Car className="w-5 h-5 text-red-400 mb-1.5 group-hover:scale-110 transition-transform" />
+                          <Car className="w-5 h-5 text-[#00D4FF] mb-1.5 group-hover:scale-110 transition-transform" />
                           <p className="text-xs font-bold text-white">Pacotes Carros</p>
                           <p className="text-[11px] text-slate-400">
                             {carroServices.length > 0
@@ -1305,9 +1079,9 @@ export default function App() {
                             handleSwitchCatalogCategory('moto');
                             setActiveTab('servicos');
                           }}
-                          className="p-3 rounded-xl bg-[#0D0507] hover:bg-[#1A080C] border border-red-950 text-left transition group cursor-pointer"
+                          className="p-3 rounded-xl bg-[#060B14] hover:bg-[#0A1324] border border-blue-950 text-left transition group cursor-pointer"
                         >
-                          <Bike className="w-5 h-5 text-amber-300 mb-1.5 group-hover:scale-110 transition-transform" />
+                          <Bike className="w-5 h-5 text-[#0088FF] mb-1.5 group-hover:scale-110 transition-transform" />
                           <p className="text-xs font-bold text-white">Pacotes Motos</p>
                           <p className="text-[11px] text-slate-400">
                             {motoServices.length > 0
@@ -1326,7 +1100,7 @@ export default function App() {
             <section className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-8 gap-4">
                 <div>
-                  <span className="text-xs font-bold uppercase tracking-widest text-red-400">
+                  <span className="text-xs font-bold uppercase tracking-widest text-[#00D4FF]">
                     Nossos Pacotes
                   </span>
                   <h2 className="text-3xl font-black text-white mt-1">
@@ -1334,13 +1108,13 @@ export default function App() {
                   </h2>
                 </div>
 
-                <div className="inline-flex p-1 rounded-full bg-[#0D0507] border border-red-950 self-start sm:self-auto">
+                <div className="inline-flex p-1 rounded-full bg-[#060B14] border border-blue-950 self-start sm:self-auto">
                   <button
                     type="button"
                     onClick={() => setHomeCategory('carro')}
                     className={`px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
                       homeCategory === 'carro'
-                        ? 'bg-gradient-to-r from-red-700 to-red-500 text-white'
+                        ? 'bg-gradient-to-r from-[#0055FF] to-[#0088FF] text-white'
                         : 'text-slate-400 hover:text-white'
                     }`}
                   >
@@ -1352,7 +1126,7 @@ export default function App() {
                     onClick={() => setHomeCategory('moto')}
                     className={`px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
                       homeCategory === 'moto'
-                        ? 'bg-gradient-to-r from-red-700 to-red-500 text-white'
+                        ? 'bg-gradient-to-r from-[#0055FF] to-[#0088FF] text-white'
                         : 'text-slate-400 hover:text-white'
                     }`}
                   >
@@ -1363,10 +1137,10 @@ export default function App() {
               </div>
 
               {homeServices.length === 0 ? (
-                <div className="bg-[#0D0507]/90 rounded-3xl p-8 border border-red-950 text-center space-y-4">
+                <div className="bg-[#060B14]/90 rounded-3xl p-8 border border-blue-950 text-center space-y-4">
                   <p className="text-sm text-slate-300">
                     Nenhum pacote de{' '}
-                    <strong className="text-red-400">
+                    <strong className="text-[#00D4FF]">
                       {homeCategory === 'moto' ? 'Motos' : 'Carros'}
                     </strong>{' '}
                     cadastrado ainda.
@@ -1375,10 +1149,9 @@ export default function App() {
                     type="button"
                     onClick={() => {
                       setShowSiteEditor(true);
-                      setAdminSubTab('editor');
                       setActiveTab('painel');
                     }}
-                    className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold cursor-pointer"
+                    className="px-5 py-2.5 rounded-xl bg-[#0066FF] hover:bg-[#0088FF] text-white text-xs font-bold cursor-pointer"
                   >
                     Cadastrar Serviços no Painel ADM
                   </button>
@@ -1396,22 +1169,22 @@ export default function App() {
                       key={service.id}
                       className={`relative rounded-2xl p-6 flex flex-col justify-between transition-all hover:-translate-y-1 backdrop-blur-md ${
                         service.popular
-                          ? 'bg-gradient-to-b from-[#220A0F]/95 to-[#0D0507]/95 border-2 border-red-500 shadow-[0_0_32px_rgba(220,38,38,0.28)]'
-                          : 'bg-[#0D0507]/90 border border-red-950 hover:border-red-800/70'
+                          ? 'bg-gradient-to-b from-[#0B1730]/95 to-[#060B14]/95 border-2 border-[#0088FF] shadow-[0_0_32px_rgba(0,119,255,0.28)]'
+                          : 'bg-[#060B14]/90 border border-blue-950 hover:border-blue-800/70'
                       }`}
                     >
                       {service.popular && (
-                        <span className="absolute -top-3 right-4 px-3 py-0.5 rounded-full text-[11px] font-extrabold uppercase bg-gradient-to-r from-red-600 to-amber-400 text-[#040203]">
+                        <span className="absolute -top-3 right-4 px-3 py-0.5 rounded-full text-[11px] font-extrabold uppercase bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408]">
                           Mais Pedido
                         </span>
                       )}
                       <div>
                         <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
                           <span className="flex items-center gap-1">
-                            <Clock className="w-3.5 h-3.5 text-red-400" />
+                            <Clock className="w-3.5 h-3.5 text-[#00D4FF]" />
                             {service.duration}
                           </span>
-                          <span className="uppercase text-[10px] font-bold text-red-400">
+                          <span className="uppercase text-[10px] font-bold text-[#00D4FF]">
                             {service.category === 'moto' ? 'Moto' : 'Carro'}
                           </span>
                         </div>
@@ -1419,7 +1192,7 @@ export default function App() {
                         <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
                           {service.description}
                         </p>
-                        <div className="mt-4 pt-4 border-t border-red-950/80">
+                        <div className="mt-4 pt-4 border-t border-blue-950/80">
                           <span className="text-xs text-slate-400">A partir de</span>
                           <div className="text-2xl font-black text-white">
                             R$ {service.basePrice}
@@ -1433,7 +1206,7 @@ export default function App() {
                         onClick={() =>
                           handleSelectServiceFromCatalog(service.id, service.category)
                         }
-                        className="mt-6 w-full py-2.5 rounded-xl font-bold text-sm bg-[#1A080C] hover:bg-red-600 border border-red-900/50 text-white transition-colors cursor-pointer"
+                        className="mt-6 w-full py-2.5 rounded-xl font-bold text-sm bg-[#0A1324] hover:bg-[#0077FF] border border-blue-900/50 text-white transition-colors cursor-pointer"
                       >
                         Agendar Este
                       </button>
@@ -1444,11 +1217,11 @@ export default function App() {
             </section>
 
             {/* DESTAQUE DE SERVIÇOS FEITOS (SOMENTE RELATOS REAIS PÓS-SERVIÇO) */}
-            <section className="py-16 bg-[#090305]/80 backdrop-blur-md border-t border-red-950/70">
+            <section className="py-16 bg-[#03060C]/80 backdrop-blur-md border-t border-blue-950/70">
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-10 gap-4">
                   <div>
-                    <span className="text-xs font-bold uppercase tracking-widest text-red-400">
+                    <span className="text-xs font-bold uppercase tracking-widest text-[#00D4FF]">
                       Avaliações Pós-Serviço
                     </span>
                     <h2 className="text-3xl font-black text-white mt-1">
@@ -1458,7 +1231,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setActiveTab('feitos')}
-                    className="inline-flex items-center gap-1.5 text-sm font-bold text-red-400 hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1.5 text-sm font-bold text-[#00D4FF] hover:underline cursor-pointer"
                   >
                     Ver relatos completos
                     <ChevronRight className="w-4 h-4" />
@@ -1466,7 +1239,7 @@ export default function App() {
                 </div>
 
                 {siteConfig.completedServices.length === 0 ? (
-                  <div className="bg-[#0D0507]/90 rounded-2xl p-8 border border-red-950 text-center text-sm text-slate-400">
+                  <div className="bg-[#060B14]/90 rounded-2xl p-8 border border-blue-950 text-center text-sm text-slate-400">
                     Nenhum relato publicado ainda. Após a conclusão do serviço, o próprio cliente pode deixar sua avaliação, foto e gorjeta opcional.
                   </div>
                 ) : (
@@ -1474,41 +1247,41 @@ export default function App() {
                     {siteConfig.completedServices.slice(0, 3).map((post) => (
                       <div
                         key={post.id}
-                        className="bg-[#0D0507]/95 rounded-2xl border border-red-950 overflow-hidden flex flex-col justify-between"
+                        className="bg-[#060B14]/95 rounded-2xl border border-blue-950 overflow-hidden flex flex-col justify-between"
                       >
                         <div>
-                          <div className="relative aspect-[16/10] bg-[#040203]">
+                          <div className="relative aspect-[16/10] bg-[#020408]">
                             <img
                               src={sanitizeImageSrc(post.imageUrl, logoUrl)}
                               alt={post.vehicleModel}
                               className="w-full h-full object-cover"
                             />
-                            <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#040203]/90 border border-red-400/50 text-red-300 text-[10px] font-extrabold uppercase">
+                            <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#020408]/90 border border-[#00D4FF]/50 text-[#00D4FF] text-[10px] font-extrabold uppercase">
                               {post.category === 'moto' ? 'Moto' : 'Carro'}
                             </span>
                           </div>
                           <div className="p-5 space-y-2.5">
                             <div className="flex items-center justify-between text-[11px]">
-                              <span className="font-bold text-red-400">{post.serviceName}</span>
+                              <span className="font-bold text-[#00D4FF]">{post.serviceName}</span>
                               <span className="text-slate-500">{post.dateLabel}</span>
                             </div>
                             <h3 className="font-black text-white text-base">{post.vehicleModel}</h3>
                             <p className="text-xs text-slate-300 leading-relaxed flex items-start gap-2">
-                              <MessageSquareQuote className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                              <MessageSquareQuote className="w-4 h-4 text-[#0088FF] shrink-0 mt-0.5" />
                               <span>"{post.testimonial}"</span>
                             </p>
                           </div>
                         </div>
-                        <div className="px-5 pb-4 pt-2 border-t border-red-950/60 flex items-center justify-between text-xs">
+                        <div className="px-5 pb-4 pt-2 border-t border-blue-950/60 flex items-center justify-between text-xs">
                           <span className="font-bold text-white">{post.customerName}</span>
                           <div className="flex items-center gap-2">
                             {post.tipAmount > 0 && (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-red-300">
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#00D4FF]">
                                 <HeartHandshake className="w-3 h-3" />
                                 R$ {post.tipAmount}
                               </span>
                             )}
-                            <div className="flex items-center gap-0.5 text-amber-400">
+                            <div className="flex items-center gap-0.5 text-[#00D4FF]">
                               {Array.from({ length: post.rating }).map((_, idx) => (
                                 <Star key={idx} className="w-3.5 h-3.5 fill-current" />
                               ))}
@@ -1528,7 +1301,7 @@ export default function App() {
         {activeTab === 'servicos' && (
           <section className="py-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="text-center max-w-3xl mx-auto mb-8">
-              <span className="text-xs font-bold uppercase tracking-widest text-red-400">
+              <span className="text-xs font-bold uppercase tracking-widest text-[#00D4FF]">
                 Tabela Dinâmica por Categoria & Porte
               </span>
               <h1 className="text-3xl sm:text-4xl font-black text-white mt-2">
@@ -1538,13 +1311,13 @@ export default function App() {
                 Escolha a categoria abaixo e selecione o porte do veículo para visualizar os valores exatos.
               </p>
 
-              <div className="mt-6 inline-flex p-1.5 rounded-2xl bg-[#0D0507] border border-red-950 gap-1.5">
+              <div className="mt-6 inline-flex p-1.5 rounded-2xl bg-[#060B14] border border-blue-950 gap-1.5">
                 <button
                   type="button"
                   onClick={() => handleSwitchCatalogCategory('carro')}
                   className={`px-6 py-3 rounded-xl text-sm font-extrabold flex items-center gap-2 transition cursor-pointer ${
                     catalogCategory === 'carro'
-                      ? 'bg-gradient-to-r from-red-700 to-red-500 text-white shadow-[0_0_20px_rgba(220,38,38,0.45)]'
+                      ? 'bg-gradient-to-r from-[#0055FF] to-[#0088FF] text-white shadow-[0_0_20px_rgba(0,119,255,0.45)]'
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -1556,7 +1329,7 @@ export default function App() {
                   onClick={() => handleSwitchCatalogCategory('moto')}
                   className={`px-6 py-3 rounded-xl text-sm font-extrabold flex items-center gap-2 transition cursor-pointer ${
                     catalogCategory === 'moto'
-                      ? 'bg-gradient-to-r from-red-700 to-red-500 text-white shadow-[0_0_20px_rgba(220,38,38,0.45)]'
+                      ? 'bg-gradient-to-r from-[#0055FF] to-[#0088FF] text-white shadow-[0_0_20px_rgba(0,119,255,0.45)]'
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -1583,15 +1356,15 @@ export default function App() {
                     onClick={() => setSelectedVehicleType(v.id)}
                     className={`p-4 rounded-2xl border text-left transition-all cursor-pointer backdrop-blur-md ${
                       isSelected
-                        ? 'bg-[#220A0F]/95 border-red-400 shadow-[0_0_24px_rgba(220,38,38,0.28)]'
-                        : 'bg-[#0D0507]/90 border-red-950 hover:border-red-800'
+                        ? 'bg-[#0A1730]/95 border-[#00D4FF] shadow-[0_0_24px_rgba(0,180,255,0.28)]'
+                        : 'bg-[#060B14]/90 border-blue-950 hover:border-blue-800'
                     }`}
                   >
                     <div className="flex items-center justify-between mb-1.5">
                       <Icon
-                        className={`w-6 h-6 ${isSelected ? 'text-red-400' : 'text-slate-400'}`}
+                        className={`w-6 h-6 ${isSelected ? 'text-[#00D4FF]' : 'text-slate-400'}`}
                       />
-                      {isSelected && <span className="w-2.5 h-2.5 rounded-full bg-red-400" />}
+                      {isSelected && <span className="w-2.5 h-2.5 rounded-full bg-[#00D4FF]" />}
                     </div>
                     <p className="font-bold text-white text-sm sm:text-base">{v.name}</p>
                     <p className="text-xs text-slate-400 mt-0.5">{v.desc}</p>
@@ -1601,10 +1374,10 @@ export default function App() {
             </div>
 
             {catalogServices.length === 0 ? (
-              <div className="bg-[#0D0507]/90 rounded-3xl p-10 border border-red-950 text-center space-y-4">
+              <div className="bg-[#060B14]/90 rounded-3xl p-10 border border-blue-950 text-center space-y-4">
                 <p className="text-sm text-slate-300">
                   Nenhum serviço de{' '}
-                  <strong className="text-red-400">
+                  <strong className="text-[#00D4FF]">
                     {catalogCategory === 'moto' ? 'Motos' : 'Carros'}
                   </strong>{' '}
                   cadastrado ainda.
@@ -1613,10 +1386,9 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setShowSiteEditor(true);
-                    setAdminSubTab('editor');
                     setActiveTab('painel');
                   }}
-                  className="px-6 py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold cursor-pointer"
+                  className="px-6 py-3 rounded-xl bg-[#0066FF] hover:bg-[#0088FF] text-white text-xs font-bold cursor-pointer"
                 >
                   Adicionar Serviços no Painel ADM
                 </button>
@@ -1630,19 +1402,19 @@ export default function App() {
                       key={service.id}
                       className={`relative rounded-3xl p-6 sm:p-8 flex flex-col justify-between transition-all backdrop-blur-md ${
                         service.popular
-                          ? 'bg-gradient-to-br from-[#220A0F]/95 via-[#0D0507]/95 to-[#090305]/95 border-2 border-red-500 shadow-[0_0_38px_rgba(220,38,38,0.28)]'
-                          : 'bg-[#0D0507]/90 border border-red-950'
+                          ? 'bg-gradient-to-br from-[#0B1730]/95 via-[#060B14]/95 to-[#04070E]/95 border-2 border-[#0088FF] shadow-[0_0_38px_rgba(0,119,255,0.28)]'
+                          : 'bg-[#060B14]/90 border border-blue-950'
                       }`}
                     >
                       {service.popular && (
-                        <div className="absolute -top-3.5 right-6 px-4 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-gradient-to-r from-red-600 to-amber-400 text-[#040203] shadow-lg">
+                        <div className="absolute -top-3.5 right-6 px-4 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] shadow-lg">
                           Mais Pedido
                         </div>
                       )}
 
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#040203] border border-red-950 text-xs font-semibold text-red-400">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#020408] border border-blue-950 text-xs font-semibold text-[#00D4FF]">
                             <Clock className="w-3.5 h-3.5" />
                             Duração média: {service.duration}
                           </span>
@@ -1657,14 +1429,14 @@ export default function App() {
                         <ul className="mt-6 space-y-2.5">
                           {service.features.map((feat, idx) => (
                             <li key={idx} className="flex items-start gap-2.5 text-sm text-slate-200">
-                              <CheckCircle2 className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                              <CheckCircle2 className="w-4 h-4 text-[#00D4FF] shrink-0 mt-0.5" />
                               <span>{feat}</span>
                             </li>
                           ))}
                         </ul>
                       </div>
 
-                      <div className="mt-8 pt-6 border-t border-red-950 flex items-center justify-between gap-4">
+                      <div className="mt-8 pt-6 border-t border-blue-950 flex items-center justify-between gap-4">
                         <div>
                           <span className="text-xs text-slate-400 block">Valor total</span>
                           <span className="text-3xl font-black text-white">
@@ -1682,7 +1454,7 @@ export default function App() {
                               selectedVehicleType
                             )
                           }
-                          className="px-6 py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-red-700 to-red-500 hover:brightness-110 text-white transition-all shadow-[0_0_22px_rgba(220,38,38,0.4)] flex items-center gap-2 cursor-pointer"
+                          className="px-6 py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-[#0055FF] to-[#0088FF] hover:from-[#0077FF] hover:to-[#00D4FF] hover:text-[#020408] text-white transition-all shadow-[0_0_22px_rgba(0,119,255,0.4)] flex items-center gap-2 cursor-pointer"
                         >
                           Selecionar
                           <ChevronRight className="w-4 h-4" />
@@ -1717,7 +1489,7 @@ export default function App() {
             className="py-12 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 scroll-mt-24"
           >
             <div className="mb-8">
-              <span className="text-xs font-bold uppercase tracking-widest text-red-400">
+              <span className="text-xs font-bold uppercase tracking-widest text-[#00D4FF]">
                 {bookingStep === 4
                   ? 'Agendamento Confirmado • Pagamento'
                   : 'Reserva Sem Filas • Carros & Motos'}
@@ -1741,19 +1513,19 @@ export default function App() {
                     key={s.num}
                     className={`p-3.5 rounded-2xl border flex items-center gap-3 transition-all backdrop-blur-md ${
                       active
-                        ? 'bg-[#220A0F]/95 border-red-400 text-white'
+                        ? 'bg-[#0A1730]/95 border-[#00D4FF] text-white'
                         : done
-                        ? 'bg-[#0D0507]/90 border-red-600/60 text-slate-200'
-                        : 'bg-[#0D0507]/70 border-red-950 text-slate-500'
+                        ? 'bg-[#060B14]/90 border-[#0088FF]/60 text-slate-200'
+                        : 'bg-[#060B14]/70 border-blue-950 text-slate-500'
                     }`}
                   >
                     <div
                       className={`w-8 h-8 rounded-full flex items-center justify-center font-black text-sm shrink-0 ${
                         active
-                          ? 'bg-red-500 text-white'
+                          ? 'bg-[#00D4FF] text-[#020408]'
                           : done
-                          ? 'bg-red-700 text-white'
-                          : 'bg-red-950/60 text-slate-400'
+                          ? 'bg-[#0077FF] text-white'
+                          : 'bg-slate-900 text-slate-400'
                       }`}
                     >
                       {done ? <Check className="w-4 h-4" /> : s.num}
@@ -1766,7 +1538,7 @@ export default function App() {
 
             {bookingStep < 4 ? (
               <div className="grid lg:grid-cols-12 gap-8">
-                <div className="lg:col-span-8 bg-[#0D0507]/95 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-red-950">
+                <div className="lg:col-span-8 bg-[#060B14]/95 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-blue-950">
                   {bookingStep === 1 && (
                     <div className="space-y-6">
                       <div>
@@ -1779,8 +1551,8 @@ export default function App() {
                             onClick={() => handleSwitchBookingCategory('carro')}
                             className={`p-3.5 rounded-xl border flex items-center justify-center gap-2 font-bold text-sm transition cursor-pointer ${
                               bookingData.category === 'carro'
-                                ? 'bg-gradient-to-r from-red-700 to-red-500 border-red-400 text-white shadow-[0_0_18px_rgba(220,38,38,0.4)]'
-                                : 'bg-[#040203] border-red-950 text-slate-400 hover:text-white'
+                                ? 'bg-gradient-to-r from-[#0055FF] to-[#0088FF] border-[#00D4FF] text-white shadow-[0_0_18px_rgba(0,119,255,0.4)]'
+                                : 'bg-[#020408] border-blue-950 text-slate-400 hover:text-white'
                             }`}
                           >
                             <Car className="w-5 h-5" />
@@ -1791,8 +1563,8 @@ export default function App() {
                             onClick={() => handleSwitchBookingCategory('moto')}
                             className={`p-3.5 rounded-xl border flex items-center justify-center gap-2 font-bold text-sm transition cursor-pointer ${
                               bookingData.category === 'moto'
-                                ? 'bg-gradient-to-r from-red-700 to-red-500 border-red-400 text-white shadow-[0_0_18px_rgba(220,38,38,0.4)]'
-                                : 'bg-[#040203] border-red-950 text-slate-400 hover:text-white'
+                                ? 'bg-gradient-to-r from-[#0055FF] to-[#0088FF] border-[#00D4FF] text-white shadow-[0_0_18px_rgba(0,119,255,0.4)]'
+                                : 'bg-[#020408] border-blue-950 text-slate-400 hover:text-white'
                             }`}
                           >
                             <Bike className="w-5 h-5" />
@@ -1821,8 +1593,8 @@ export default function App() {
                               }
                               className={`p-3 rounded-xl border text-left transition cursor-pointer ${
                                 bookingData.vehicleType === v.id
-                                  ? 'bg-[#220A0F] border-red-400 text-white'
-                                  : 'bg-[#040203] border-red-950 text-slate-400 hover:text-white'
+                                  ? 'bg-[#0A1730] border-[#00D4FF] text-white'
+                                  : 'bg-[#020408] border-blue-950 text-slate-400 hover:text-white'
                               }`}
                             >
                               <p className="font-bold text-xs sm:text-sm">{v.name.split('/')[0]}</p>
@@ -1847,10 +1619,10 @@ export default function App() {
                             onChange={(e) =>
                               setBookingData((prev) => ({ ...prev, vehicleModel: e.target.value }))
                             }
-                            className="w-full px-4 py-3 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-white text-sm"
+                            className="w-full px-4 py-3 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-white text-sm"
                           />
                           {formErrors.vehicleModel && (
-                            <p className="text-xs text-amber-300 mt-1">{formErrors.vehicleModel}</p>
+                            <p className="text-xs text-sky-400 mt-1">{formErrors.vehicleModel}</p>
                           )}
                         </div>
 
@@ -1869,10 +1641,10 @@ export default function App() {
                                 plate: e.target.value.toUpperCase()
                               }))
                             }
-                            className="w-full px-4 py-3 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-white text-sm uppercase font-mono"
+                            className="w-full px-4 py-3 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-white text-sm uppercase font-mono"
                           />
                           {formErrors.plate && (
-                            <p className="text-xs text-amber-300 mt-1">{formErrors.plate}</p>
+                            <p className="text-xs text-sky-400 mt-1">{formErrors.plate}</p>
                           )}
                         </div>
                       </div>
@@ -1882,7 +1654,7 @@ export default function App() {
                           3. Escolha o Pacote de Lavagem
                         </label>
                         {bookingServices.length === 0 ? (
-                          <div className="p-4 rounded-xl bg-[#040203] border border-red-950 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-3">
+                          <div className="p-4 rounded-xl bg-[#020408] border border-blue-950 text-xs text-slate-400 flex flex-wrap items-center justify-between gap-3">
                             <span>
                               Nenhum pacote cadastrado para{' '}
                               <strong className="text-white">
@@ -1894,10 +1666,9 @@ export default function App() {
                               type="button"
                               onClick={() => {
                                 setShowSiteEditor(true);
-                                setAdminSubTab('editor');
                                 setActiveTab('painel');
                               }}
-                              className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-bold cursor-pointer"
+                              className="px-3 py-1.5 rounded-lg bg-[#0066FF] text-white font-bold cursor-pointer"
                             >
                               Cadastrar no Painel ADM
                             </button>
@@ -1916,8 +1687,8 @@ export default function App() {
                                   }
                                   className={`w-full p-4 rounded-xl border text-left flex items-center justify-between transition cursor-pointer ${
                                     selected
-                                      ? 'bg-[#220A0F] border-red-400'
-                                      : 'bg-[#040203] border-red-950 hover:border-red-800'
+                                      ? 'bg-[#0A1730] border-[#00D4FF]'
+                                      : 'bg-[#020408] border-blue-950 hover:border-blue-800'
                                   }`}
                                 >
                                   <div>
@@ -1926,14 +1697,14 @@ export default function App() {
                                         {s.name}
                                       </span>
                                       {s.popular && (
-                                        <span className="px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-red-600 text-white">
+                                        <span className="px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-[#0066FF] text-white">
                                           Top
                                         </span>
                                       )}
                                     </div>
                                     <p className="text-xs text-slate-400 mt-0.5">{s.duration}</p>
                                   </div>
-                                  <span className="font-black text-lg text-amber-300">
+                                  <span className="font-black text-lg text-[#00D4FF]">
                                     R$ {price}
                                   </span>
                                 </button>
@@ -1942,7 +1713,7 @@ export default function App() {
                           </div>
                         )}
                         {formErrors.serviceId && (
-                          <p className="text-xs text-amber-300 mt-1">{formErrors.serviceId}</p>
+                          <p className="text-xs text-sky-400 mt-1">{formErrors.serviceId}</p>
                         )}
                       </div>
 
@@ -1950,7 +1721,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={handleNextBookingStep}
-                          className="px-7 py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-red-700 via-red-600 to-red-500 text-white hover:brightness-110 transition flex items-center gap-2 cursor-pointer"
+                          className="px-7 py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] hover:brightness-110 transition flex items-center gap-2 cursor-pointer"
                         >
                           Escolher Data e Horário
                           <ChevronRight className="w-4 h-4" />
@@ -1977,8 +1748,8 @@ export default function App() {
                                 }
                                 className={`p-3 rounded-xl border text-center transition cursor-pointer ${
                                   selected
-                                    ? 'bg-gradient-to-b from-red-600 to-red-800 border-red-400 text-white shadow-[0_0_16px_rgba(220,38,38,0.45)]'
-                                    : 'bg-[#040203] border-red-950 text-slate-300 hover:border-red-800'
+                                    ? 'bg-gradient-to-b from-[#0066FF] to-[#0044AA] border-[#00D4FF] text-white shadow-[0_0_16px_rgba(0,119,255,0.45)]'
+                                    : 'bg-[#020408] border-blue-950 text-slate-300 hover:border-blue-800'
                                 }`}
                               >
                                 <span className="block text-[11px] uppercase font-semibold opacity-80">
@@ -1991,7 +1762,7 @@ export default function App() {
                           })}
                         </div>
                         {formErrors.date && (
-                          <p className="text-xs text-amber-300 mt-2">{formErrors.date}</p>
+                          <p className="text-xs text-sky-400 mt-2">{formErrors.date}</p>
                         )}
                       </div>
 
@@ -2002,7 +1773,7 @@ export default function App() {
                           </label>
                           <div className="flex items-center gap-3 text-xs">
                             <span className="flex items-center gap-1 text-slate-300">
-                              <span className="w-2.5 h-2.5 rounded-full bg-red-400" /> Livre
+                              <span className="w-2.5 h-2.5 rounded-full bg-[#00D4FF]" /> Livre
                             </span>
                             <span className="flex items-center gap-1 text-slate-500">
                               <span className="w-2.5 h-2.5 rounded-full bg-slate-800" /> Lotado
@@ -2023,14 +1794,14 @@ export default function App() {
                                 }
                                 className={`p-3.5 rounded-xl border font-bold text-sm flex items-center justify-between transition ${
                                   slot.busy
-                                    ? 'bg-[#040203]/60 border-red-950/40 text-slate-600 cursor-not-allowed line-through'
+                                    ? 'bg-[#020408]/60 border-blue-950/40 text-slate-600 cursor-not-allowed line-through'
                                     : selected
-                                    ? 'bg-[#220A0F] border-red-400 text-white shadow-[0_0_15px_rgba(220,38,38,0.28)] cursor-pointer'
-                                    : 'bg-[#040203] border-red-950 text-slate-200 hover:border-red-800 cursor-pointer'
+                                    ? 'bg-[#0A1730] border-[#00D4FF] text-white shadow-[0_0_15px_rgba(0,212,255,0.28)] cursor-pointer'
+                                    : 'bg-[#020408] border-blue-950 text-slate-200 hover:border-blue-800 cursor-pointer'
                                 }`}
                               >
                                 <span className="flex items-center gap-2">
-                                  <Clock className="w-4 h-4 text-red-400" />
+                                  <Clock className="w-4 h-4 text-[#00D4FF]" />
                                   {slot.time}
                                 </span>
                                 <span className="text-[11px] uppercase">
@@ -2046,7 +1817,7 @@ export default function App() {
                           </p>
                         )}
                         {formErrors.time && (
-                          <p className="text-xs text-amber-300 mt-2">{formErrors.time}</p>
+                          <p className="text-xs text-sky-400 mt-2">{formErrors.time}</p>
                         )}
                       </div>
 
@@ -2054,7 +1825,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setBookingStep(1)}
-                          className="px-5 py-3 rounded-xl font-bold text-sm bg-[#1A080C] hover:bg-red-950 border border-red-900/50 text-white flex items-center gap-1.5 cursor-pointer"
+                          className="px-5 py-3 rounded-xl font-bold text-sm bg-[#0A1324] hover:bg-blue-950 border border-blue-900/50 text-white flex items-center gap-1.5 cursor-pointer"
                         >
                           <ChevronLeft className="w-4 h-4" />
                           Voltar
@@ -2063,7 +1834,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={handleNextBookingStep}
-                          className="px-7 py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-red-700 via-red-600 to-red-500 text-white hover:brightness-110 transition flex items-center gap-2 cursor-pointer"
+                          className="px-7 py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] hover:brightness-110 transition flex items-center gap-2 cursor-pointer"
                         >
                           Continuar
                           <ChevronRight className="w-4 h-4" />
@@ -2074,7 +1845,7 @@ export default function App() {
 
                   {bookingStep === 3 && (
                     <form onSubmit={handleConfirmBooking} className="space-y-6">
-                      <div className="grid sm:grid-cols-3 gap-4">
+                      <div className="grid sm:grid-cols-2 gap-4">
                         <div>
                           <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
                             Seu Nome Completo *
@@ -2086,33 +1857,10 @@ export default function App() {
                             onChange={(e) =>
                               setBookingData((prev) => ({ ...prev, customerName: e.target.value }))
                             }
-                            className="w-full px-4 py-3 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-white text-sm"
+                            className="w-full px-4 py-3 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-white text-sm"
                           />
                           {formErrors.customerName && (
-                            <p className="text-xs text-amber-300 mt-1">{formErrors.customerName}</p>
-                          )}
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
-                            CPF (Fidelidade)
-                          </label>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            maxLength={14}
-                            placeholder="000.000.000-00"
-                            value={bookingData.customerCpf}
-                            onChange={(e) =>
-                              setBookingData((prev) => ({
-                                ...prev,
-                                customerCpf: formatCpf(e.target.value)
-                              }))
-                            }
-                            className="w-full px-4 py-3 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-white text-sm font-mono"
-                          />
-                          {formErrors.customerCpf && (
-                            <p className="text-xs text-amber-300 mt-1">{formErrors.customerCpf}</p>
+                            <p className="text-xs text-sky-400 mt-1">{formErrors.customerName}</p>
                           )}
                         </div>
 
@@ -2130,20 +1878,18 @@ export default function App() {
                                 customerPhone: e.target.value
                               }))
                             }
-                            className="w-full px-4 py-3 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-white text-sm"
+                            className="w-full px-4 py-3 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-white text-sm"
                           />
                           {formErrors.customerPhone && (
-                            <p className="text-xs text-amber-300 mt-1">{formErrors.customerPhone}</p>
+                            <p className="text-xs text-sky-400 mt-1">{formErrors.customerPhone}</p>
                           )}
                         </div>
                       </div>
 
-                      <div className="p-4 rounded-2xl bg-[#040203] border border-red-600/40 text-xs text-slate-300 flex items-start gap-3">
-                        <MessageSquare className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+                      <div className="p-4 rounded-2xl bg-[#020408] border border-[#0077FF]/40 text-xs text-slate-300 flex items-start gap-3">
+                        <MessageSquare className="w-5 h-5 text-[#00D4FF] shrink-0 mt-0.5" />
                         <p>
-                          Seu cadastro fica vinculado à sua <strong>placa</strong> para acumular selos: ao completar{' '}
-                          <strong>{siteConfig.business.loyaltyGoal} lavagens</strong>, você ganha{' '}
-                          <strong className="text-amber-300">{siteConfig.business.loyaltyReward}</strong>!
+                          Você receberá um <strong>código de rastreamento exclusivo</strong> para acompanhar o serviço e, após a conclusão, poderá deixar seu relato e gorjeta opcional.
                         </p>
                       </div>
 
@@ -2151,7 +1897,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setBookingStep(2)}
-                          className="px-5 py-3 rounded-xl font-bold text-sm bg-[#1A080C] hover:bg-red-950 border border-red-900/50 text-white flex items-center gap-1.5 cursor-pointer"
+                          className="px-5 py-3 rounded-xl font-bold text-sm bg-[#0A1324] hover:bg-blue-950 border border-blue-900/50 text-white flex items-center gap-1.5 cursor-pointer"
                         >
                           <ChevronLeft className="w-4 h-4" />
                           Voltar
@@ -2159,7 +1905,7 @@ export default function App() {
 
                         <button
                           type="submit"
-                          className="px-8 py-3.5 rounded-xl font-extrabold text-sm bg-gradient-to-r from-red-700 via-red-600 to-red-500 text-white hover:brightness-110 transition shadow-[0_0_25px_rgba(220,38,38,0.45)] flex items-center gap-2 cursor-pointer"
+                          className="px-8 py-3.5 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] hover:brightness-110 transition shadow-[0_0_25px_rgba(0,212,255,0.4)] flex items-center gap-2 cursor-pointer"
                         >
                           <CheckCircle2 className="w-5 h-5" />
                           Confirmar Agendamento
@@ -2171,15 +1917,15 @@ export default function App() {
 
                 {/* Resumo Lateral */}
                 <div className="lg:col-span-4">
-                  <div className="bg-[#0D0507]/95 backdrop-blur-md rounded-3xl p-6 border border-red-950 sticky top-28">
-                    <h3 className="text-lg font-black text-white pb-4 border-b border-red-950">
+                  <div className="bg-[#060B14]/95 backdrop-blur-md rounded-3xl p-6 border border-blue-950 sticky top-28">
+                    <h3 className="text-lg font-black text-white pb-4 border-b border-blue-950">
                       Resumo da Reserva
                     </h3>
 
                     <div className="py-4 space-y-3 text-sm">
                       <div className="flex justify-between">
                         <span className="text-slate-400">Categoria:</span>
-                        <span className="font-bold text-red-400 uppercase">
+                        <span className="font-bold text-[#00D4FF] uppercase">
                           {bookingData.category === 'moto' ? 'Moto' : 'Carro'}
                         </span>
                       </div>
@@ -2198,12 +1944,12 @@ export default function App() {
                       </div>
                       <div className="flex justify-between">
                         <span className="text-slate-400">Pacote:</span>
-                        <span className="font-bold text-red-400 text-right">
+                        <span className="font-bold text-[#00D4FF] text-right">
                           {siteConfig.services.find((s) => s.id === bookingData.serviceId)?.name ??
                             'Não selecionado'}
                         </span>
                       </div>
-                      <div className="flex justify-between pt-2 border-t border-red-950/80">
+                      <div className="flex justify-between pt-2 border-t border-blue-950/80">
                         <span className="text-slate-400">Data e Hora:</span>
                         <span className="font-bold text-white">
                           {bookingData.date.split('-').reverse().join('/')} às{' '}
@@ -2212,7 +1958,7 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="pt-4 border-t border-red-950 flex items-center justify-between">
+                    <div className="pt-4 border-t border-blue-950 flex items-center justify-between">
                       <span className="text-sm font-bold text-slate-300">Total Estimado</span>
                       <span className="text-3xl font-black text-white">
                         R$ {calculatePrice(bookingData.vehicleType, bookingData.serviceId)},00
@@ -2227,11 +1973,11 @@ export default function App() {
                   <div className="lg:col-span-7">
                     {activePaymentOrder.paymentStatus === 'paid' ||
                     activePaymentOrder.paymentStatus === 'on_pickup' ? (
-                      <div className="bg-[#0D0507]/95 backdrop-blur-xl rounded-3xl p-6 sm:p-8 border-2 border-red-500/60 shadow-[0_0_45px_rgba(220,38,38,0.22)]">
-                        <div className="flex flex-col items-center text-center pb-6 border-b border-red-950">
+                      <div className="bg-[#060B14]/95 backdrop-blur-xl rounded-3xl p-6 sm:p-8 border-2 border-[#00D4FF]/60 shadow-[0_0_45px_rgba(0,180,255,0.2)]">
+                        <div className="flex flex-col items-center text-center pb-6 border-b border-blue-950">
                           <FaroWolfBadge src={logoUrl} size="sm" />
-                          <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-500/15 border border-red-400/50 text-amber-200 text-xs font-bold uppercase tracking-widest">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                          <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#00D4FF]/15 border border-[#00D4FF]/50 text-[#00D4FF] text-xs font-bold uppercase tracking-widest">
+                            <CheckCircle2 className="w-4 h-4" />
                             {activePaymentOrder.paymentStatus === 'paid'
                               ? 'Pagamento Confirmado'
                               : 'Reserva Confirmada'}
@@ -2267,17 +2013,17 @@ export default function App() {
                           </div>
                           <div className="flex justify-between">
                             <span className="text-slate-400">Forma de Pagamento:</span>
-                            <span className="font-bold text-red-400">
+                            <span className="font-bold text-[#00D4FF]">
                               {activePaymentOrder.paymentMethod}
                             </span>
                           </div>
-                          <div className="flex justify-between pt-3 border-t border-red-950 text-base">
+                          <div className="flex justify-between pt-3 border-t border-blue-950 text-base">
                             <span className="font-bold text-slate-300">
                               {activePaymentOrder.paymentStatus === 'paid'
                                 ? 'Valor Pago:'
                                 : 'Valor na Retirada:'}
                             </span>
-                            <span className="font-black text-xl text-amber-300">
+                            <span className="font-black text-xl text-[#00D4FF]">
                               R$ {activePaymentOrder.totalPrice},00
                             </span>
                           </div>
@@ -2290,7 +2036,7 @@ export default function App() {
                               setTrackedOrderCode(activePaymentOrder.code);
                               setActiveTab('acompanhar');
                             }}
-                            className="flex-1 py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-red-700 to-red-500 text-white flex items-center justify-center gap-2 cursor-pointer"
+                            className="flex-1 py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] flex items-center justify-center gap-2 cursor-pointer"
                           >
                             Acompanhar Lavagem Agora
                             <ChevronRight className="w-4 h-4" />
@@ -2298,25 +2044,25 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => setBookingStep(1)}
-                            className="py-3.5 px-5 rounded-xl font-bold text-sm bg-[#1A080C] hover:bg-red-950 border border-red-900/60 text-white cursor-pointer"
+                            className="py-3.5 px-5 rounded-xl font-bold text-sm bg-[#0A1324] hover:bg-blue-950 border border-blue-900/60 text-white cursor-pointer"
                           >
                             Novo Agendamento
                           </button>
                         </div>
                       </div>
                     ) : (
-                      <div className="bg-[#0D0507]/95 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-red-950 space-y-6">
+                      <div className="bg-[#060B14]/95 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-blue-950 space-y-6">
                         <div className="grid grid-cols-2 gap-3">
                           <button
                             type="button"
                             onClick={() => setPaymentMethod('pix')}
                             className={`p-4 rounded-2xl border flex flex-col items-center gap-1.5 transition cursor-pointer ${
                               paymentMethod === 'pix'
-                                ? 'bg-[#220A0F] border-red-400 text-white'
-                                : 'bg-[#040203] border-red-950 text-slate-400 hover:text-white'
+                                ? 'bg-[#0A1730] border-[#00D4FF] text-white'
+                                : 'bg-[#020408] border-blue-950 text-slate-400 hover:text-white'
                             }`}
                           >
-                            <QrCode className="w-6 h-6 text-red-400" />
+                            <QrCode className="w-6 h-6 text-[#00D4FF]" />
                             <span className="text-xs font-bold">PIX Instantâneo</span>
                           </button>
 
@@ -2325,11 +2071,11 @@ export default function App() {
                             onClick={() => setPaymentMethod('pickup')}
                             className={`p-4 rounded-2xl border flex flex-col items-center gap-1.5 transition cursor-pointer ${
                               paymentMethod === 'pickup'
-                                ? 'bg-[#220A0F] border-red-400 text-white'
-                                : 'bg-[#040203] border-red-950 text-slate-400 hover:text-white'
+                                ? 'bg-[#0A1730] border-[#00D4FF] text-white'
+                                : 'bg-[#020408] border-blue-950 text-slate-400 hover:text-white'
                             }`}
                           >
-                            <MapPin className="w-6 h-6 text-amber-300" />
+                            <MapPin className="w-6 h-6 text-sky-300" />
                             <span className="text-xs font-bold">Pagar na Retirada</span>
                           </button>
                         </div>
@@ -2338,8 +2084,8 @@ export default function App() {
                           <div className="space-y-5 text-center">
                             {pixPayload ? (
                               <>
-                                <div className="bg-white p-4 rounded-2xl w-48 h-48 mx-auto flex items-center justify-center shadow-[0_0_30px_rgba(220,38,38,0.28)]">
-                                  <svg viewBox="0 0 100 100" className="w-full h-full fill-[#040203]">
+                                <div className="bg-white p-4 rounded-2xl w-48 h-48 mx-auto flex items-center justify-center shadow-[0_0_30px_rgba(0,212,255,0.28)]">
+                                  <svg viewBox="0 0 100 100" className="w-full h-full fill-[#020408]">
                                     <rect x="10" y="10" width="25" height="25" />
                                     <rect x="14" y="14" width="17" height="17" fill="white" />
                                     <rect x="18" y="18" width="9" height="9" />
@@ -2352,7 +2098,7 @@ export default function App() {
                                     <rect x="42" y="12" width="6" height="18" />
                                     <rect x="52" y="20" width="8" height="12" />
                                     <rect x="12" y="42" width="20" height="6" />
-                                    <rect x="40" y="40" width="20" height="20" fill="#DC2626" />
+                                    <rect x="40" y="40" width="20" height="20" fill="#0066FF" />
                                     <rect x="68" y="42" width="20" height="8" />
                                     <rect x="42" y="68" width="12" height="20" />
                                     <rect x="60" y="65" width="14" height="10" />
@@ -2368,7 +2114,7 @@ export default function App() {
                                     </strong>{' '}
                                     • Código Copia e Cola:
                                   </p>
-                                  <div className="flex items-center gap-2 bg-[#040203] p-2.5 rounded-xl border border-red-950">
+                                  <div className="flex items-center gap-2 bg-[#020408] p-2.5 rounded-xl border border-blue-950">
                                     <input
                                       type="text"
                                       readOnly
@@ -2378,7 +2124,7 @@ export default function App() {
                                     <button
                                       type="button"
                                       onClick={copyPixCode}
-                                      className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                                      className="px-3 py-1.5 rounded-lg bg-[#0066FF] hover:bg-[#0088FF] text-white text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
                                     >
                                       {copiedPix ? (
                                         <>
@@ -2397,7 +2143,7 @@ export default function App() {
                                   type="button"
                                   disabled={isProcessingPayment}
                                   onClick={() => handleConfirmPayment('PIX Instantâneo')}
-                                  className="w-full py-4 rounded-xl font-extrabold text-sm bg-gradient-to-r from-red-700 via-red-600 to-red-500 text-white hover:brightness-110 transition shadow-[0_0_25px_rgba(220,38,38,0.4)] cursor-pointer"
+                                  className="w-full py-4 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] hover:brightness-110 transition shadow-[0_0_25px_rgba(0,212,255,0.35)] cursor-pointer"
                                 >
                                   {isProcessingPayment
                                     ? 'Confirmando PIX...'
@@ -2405,7 +2151,7 @@ export default function App() {
                                 </button>
                               </>
                             ) : (
-                              <div className="p-4 rounded-2xl bg-[#040203] border border-red-950 text-xs text-slate-300 space-y-2">
+                              <div className="p-4 rounded-2xl bg-[#020408] border border-blue-950 text-xs text-slate-300 space-y-2">
                                 <p>
                                   Chave PIX ainda não cadastrada pelo ADM. Você pode pagar na retirada ou configurar a chave PIX no Painel ADM.
                                 </p>
@@ -2416,7 +2162,7 @@ export default function App() {
 
                         {paymentMethod === 'pickup' && (
                           <div className="space-y-4 text-center py-4">
-                            <MapPin className="w-12 h-12 text-red-400 mx-auto" />
+                            <MapPin className="w-12 h-12 text-[#00D4FF] mx-auto" />
                             <h3 className="text-lg font-bold text-white">
                               Pagamento Presencial no Balcão
                             </h3>
@@ -2427,7 +2173,7 @@ export default function App() {
                               type="button"
                               disabled={isProcessingPayment}
                               onClick={() => handleConfirmPayment('Pagar na Retirada')}
-                              className="w-full py-4 rounded-xl font-extrabold text-sm bg-[#1A080C] hover:bg-red-600 border border-red-900/60 text-white transition cursor-pointer disabled:opacity-60"
+                              className="w-full py-4 rounded-xl font-extrabold text-sm bg-[#0A1324] hover:bg-[#0077FF] border border-blue-900/60 text-white transition cursor-pointer disabled:opacity-60"
                             >
                               {isProcessingPayment
                                 ? 'Confirmando reserva...'
@@ -2440,12 +2186,12 @@ export default function App() {
                   </div>
 
                   <div className="lg:col-span-5">
-                    <div className="bg-[#0D0507]/95 backdrop-blur-md rounded-3xl p-6 border border-red-950 space-y-4">
-                      <div className="flex items-center justify-between pb-3 border-b border-red-950">
+                    <div className="bg-[#060B14]/95 backdrop-blur-md rounded-3xl p-6 border border-blue-950 space-y-4">
+                      <div className="flex items-center justify-between pb-3 border-b border-blue-950">
                         <span className="text-xs font-bold uppercase text-slate-400">
                           Pedido Finalizado
                         </span>
-                        <span className="font-mono font-bold text-red-400 text-sm">
+                        <span className="font-mono font-bold text-[#00D4FF] text-sm">
                           {activePaymentOrder.code}
                         </span>
                       </div>
@@ -2453,7 +2199,7 @@ export default function App() {
                       <div className="space-y-2.5 text-sm">
                         <div className="flex justify-between">
                           <span className="text-slate-400">Categoria:</span>
-                          <span className="font-bold text-red-400 uppercase">
+                          <span className="font-bold text-[#00D4FF] uppercase">
                             {activePaymentOrder.category === 'moto' ? 'Moto' : 'Carro'}
                           </span>
                         </div>
@@ -2469,7 +2215,7 @@ export default function App() {
                         </div>
                         <div className="flex justify-between">
                           <span className="text-slate-400">Serviço:</span>
-                          <span className="font-bold text-amber-300">
+                          <span className="font-bold text-[#00D4FF]">
                             {activePaymentOrder.serviceName}
                           </span>
                         </div>
@@ -2482,7 +2228,7 @@ export default function App() {
                         </div>
                       </div>
 
-                      <div className="pt-4 border-t border-red-950 flex items-center justify-between">
+                      <div className="pt-4 border-t border-blue-950 flex items-center justify-between">
                         <span className="font-bold text-slate-300">Total a Pagar</span>
                         <span className="text-3xl font-black text-white">
                           R$ {activePaymentOrder.totalPrice},00
@@ -2495,7 +2241,7 @@ export default function App() {
                           setTrackedOrderCode(activePaymentOrder.code);
                           setActiveTab('acompanhar');
                         }}
-                        className="w-full py-2.5 rounded-xl bg-[#1A080C] hover:bg-red-950 border border-red-900/60 text-xs font-bold text-slate-200 cursor-pointer"
+                        className="w-full py-2.5 rounded-xl bg-[#0A1324] hover:bg-blue-950 border border-blue-900/60 text-xs font-bold text-slate-200 cursor-pointer"
                       >
                         Ir para Acompanhamento ao Vivo
                       </button>
@@ -2512,8 +2258,8 @@ export default function App() {
           <section className="py-12 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
               <div>
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-red-400">
-                  <span className="w-2 h-2 rounded-full bg-red-400 animate-ping" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#00D4FF]">
+                  <span className="w-2 h-2 rounded-full bg-[#00D4FF] animate-ping" />
                   Telemetria do Box ao Vivo
                 </span>
                 <h1 className="text-3xl font-black text-white mt-1">Acompanhar Lavagem</h1>
@@ -2527,12 +2273,12 @@ export default function App() {
                     placeholder="Código ou Placa"
                     value={trackQuery}
                     onChange={(e) => setTrackQuery(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#0D0507] border border-red-900/60 focus:border-red-400 focus:outline-none text-sm text-white uppercase"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#060B14] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-sm text-white uppercase"
                   />
                 </div>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl font-bold text-sm bg-red-600 hover:bg-red-500 text-white transition cursor-pointer"
+                  className="px-5 py-2.5 rounded-xl font-bold text-sm bg-[#0066FF] hover:bg-[#0088FF] text-white transition cursor-pointer"
                 >
                   Buscar
                 </button>
@@ -2552,8 +2298,8 @@ export default function App() {
                     }}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
                       activeTrackedOrder?.code === o.code
-                        ? 'bg-[#220A0F] border-red-400 text-red-300'
-                        : 'bg-[#0D0507] border-red-950 text-slate-400 hover:text-white'
+                        ? 'bg-[#0A1730] border-[#00D4FF] text-[#00D4FF]'
+                        : 'bg-[#060B14] border-blue-950 text-slate-400 hover:text-white'
                     }`}
                   >
                     {o.category === 'moto' ? 'Moto' : 'Carro'} • {o.vehicleModel} ({o.plate}) •{' '}
@@ -2564,7 +2310,7 @@ export default function App() {
             )}
 
             {!activeTrackedOrder ? (
-              <div className="bg-[#0D0507]/95 rounded-3xl p-10 border border-red-950 text-center space-y-4">
+              <div className="bg-[#060B14]/95 rounded-3xl p-10 border border-blue-950 text-center space-y-4">
                 <p className="text-sm text-slate-300">
                   Nenhum atendimento registrado ainda. Assim que um agendamento for criado, você poderá acompanhar cada etapa aqui.
                 </p>
@@ -2574,28 +2320,28 @@ export default function App() {
                     setBookingStep(1);
                     setActiveTab('agendar');
                   }}
-                  className="px-6 py-3 rounded-xl bg-gradient-to-r from-red-700 to-red-500 text-white text-xs font-extrabold cursor-pointer"
+                  className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] text-xs font-extrabold cursor-pointer"
                 >
                   Fazer Agendamento
                 </button>
               </div>
             ) : (
               <>
-                <div className="bg-[#0D0507]/95 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-red-950 shadow-[0_0_40px_rgba(220,38,38,0.16)]">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-red-950">
+                <div className="bg-[#060B14]/95 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-blue-950 shadow-[0_0_40px_rgba(0,102,255,0.16)]">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-blue-950">
                     <div>
                       <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="px-3 py-1 rounded-lg bg-red-600/20 border border-red-500/50 text-red-300 font-mono font-bold text-sm">
+                        <span className="px-3 py-1 rounded-lg bg-[#0066FF]/20 border border-[#0088FF]/50 text-[#00D4FF] font-mono font-bold text-sm">
                           {activeTrackedOrder.code}
                         </span>
-                        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold uppercase bg-[#040203] border border-red-900 text-slate-200">
+                        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold uppercase bg-[#020408] border border-blue-900 text-slate-200">
                           {activeTrackedOrder.category === 'moto' ? 'Moto' : 'Carro'}
                         </span>
                         <span
                           className={`px-3 py-1 rounded-full text-xs font-bold border ${
                             activeTrackedOrder.paymentStatus === 'paid'
-                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40'
-                              : 'bg-red-500/15 text-amber-200 border-red-400/40'
+                              ? 'bg-cyan-500/15 text-[#00D4FF] border-[#00D4FF]/40'
+                              : 'bg-blue-500/15 text-sky-300 border-blue-400/40'
                           }`}
                         >
                           {activeTrackedOrder.paymentStatus === 'paid'
@@ -2622,7 +2368,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => handleAdvanceWashStep(activeTrackedOrder.code)}
-                          className="px-4 py-2.5 rounded-xl font-bold text-xs bg-[#1A080C] hover:bg-red-600 text-white border border-red-900/60 transition flex items-center gap-2 cursor-pointer"
+                          className="px-4 py-2.5 rounded-xl font-bold text-xs bg-[#0A1324] hover:bg-[#0077FF] text-white border border-blue-900/60 transition flex items-center gap-2 cursor-pointer"
                         >
                           <Play className="w-3.5 h-3.5 fill-current" />
                           Avançar Etapa
@@ -2637,7 +2383,7 @@ export default function App() {
                             setBookingStep(4);
                             setActiveTab('agendar');
                           }}
-                          className="px-4 py-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-red-700 to-red-500 text-white flex items-center gap-1.5 cursor-pointer"
+                          className="px-4 py-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] flex items-center gap-1.5 cursor-pointer"
                         >
                           <QrCode className="w-3.5 h-3.5" />
                           Pagar via PIX
@@ -2659,7 +2405,7 @@ export default function App() {
                           {s.step !== 5 && (
                             <div
                               className={`absolute left-5 top-11 w-0.5 h-10 ${
-                                isCompleted ? 'bg-red-500' : 'bg-red-950'
+                                isCompleted ? 'bg-[#00D4FF]' : 'bg-blue-950'
                               }`}
                             />
                           )}
@@ -2667,10 +2413,10 @@ export default function App() {
                           <div
                             className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 border-2 transition-all ${
                               isCompleted
-                                ? 'bg-red-600 border-red-400 text-white'
+                                ? 'bg-[#0066FF] border-[#00D4FF] text-white'
                                 : isCurrent
-                                ? 'bg-[#220A0F] border-red-400 text-red-400 shadow-[0_0_20px_rgba(220,38,38,0.45)] animate-pulse'
-                                : 'bg-[#040203] border-red-950 text-slate-600'
+                                ? 'bg-[#0A1730] border-[#00D4FF] text-[#00D4FF] shadow-[0_0_20px_rgba(0,212,255,0.45)] animate-pulse'
+                                : 'bg-[#020408] border-blue-950 text-slate-600'
                             }`}
                           >
                             <Icon className="w-5 h-5" />
@@ -2679,10 +2425,10 @@ export default function App() {
                           <div
                             className={`flex-1 p-4 rounded-2xl border transition-all ${
                               isCurrent
-                                ? 'bg-[#220A0F]/90 border-red-400/60'
+                                ? 'bg-[#0A1730]/90 border-[#00D4FF]/60'
                                 : isCompleted
-                                ? 'bg-[#040203]/85 border-red-950'
-                                : 'bg-[#040203]/50 border-red-950/50 opacity-60'
+                                ? 'bg-[#020408]/85 border-blue-950'
+                                : 'bg-[#020408]/50 border-blue-950/50 opacity-60'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2">
@@ -2690,7 +2436,7 @@ export default function App() {
                                 {s.step}. {s.title}
                               </h3>
                               {timestamp ? (
-                                <span className="text-xs font-mono font-bold text-amber-300 bg-red-500/15 px-2.5 py-0.5 rounded">
+                                <span className="text-xs font-mono font-bold text-[#00D4FF] bg-[#00D4FF]/10 px-2.5 py-0.5 rounded">
                                   {timestamp}
                                 </span>
                               ) : (
@@ -2704,9 +2450,9 @@ export default function App() {
                     })}
                   </div>
 
-                  <div className="pt-4 border-t border-red-950 flex flex-col sm:flex-row items-center justify-between gap-4">
+                  <div className="pt-4 border-t border-blue-950 flex flex-col sm:flex-row items-center justify-between gap-4">
                     <div className="flex items-center gap-3 text-xs text-slate-400">
-                      <Phone className="w-4 h-4 text-red-400" />
+                      <Phone className="w-4 h-4 text-[#00D4FF]" />
                       <span>
                         Notificações vinculadas a{' '}
                         <strong className="text-slate-200">{activeTrackedOrder.customerPhone}</strong>
@@ -2717,7 +2463,7 @@ export default function App() {
                         href={whatsappStatusUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="px-4 py-2 rounded-xl bg-red-600/20 hover:bg-red-600/35 border border-red-500/50 text-red-300 text-xs font-bold flex items-center gap-2 transition"
+                        className="px-4 py-2 rounded-xl bg-[#0066FF]/20 hover:bg-[#0077FF]/30 border border-[#0088FF]/50 text-[#00D4FF] text-xs font-bold flex items-center gap-2 transition"
                       >
                         <MessageSquare className="w-4 h-4" />
                         Enviar Status via WhatsApp
@@ -2738,15 +2484,15 @@ export default function App() {
                 )}
 
                 {activeTrackedOrder.reviewed && (
-                  <div className="bg-[#0D0507]/95 rounded-2xl p-6 border border-red-400/50 flex flex-col sm:flex-row items-center justify-between gap-4">
+                  <div className="bg-[#060B14]/95 rounded-2xl p-6 border border-[#00D4FF]/50 flex flex-col sm:flex-row items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
-                      <CheckCircle2 className="w-6 h-6 text-emerald-400 shrink-0" />
+                      <CheckCircle2 className="w-6 h-6 text-[#00D4FF] shrink-0" />
                       <div>
                         <p className="text-sm font-bold text-white">
                           Avaliação e relato enviados para este serviço!
                         </p>
                         {activeTrackedOrder.tipAmount && activeTrackedOrder.tipAmount > 0 ? (
-                          <p className="text-xs text-amber-300">
+                          <p className="text-xs text-[#00D4FF]">
                             Gorjeta registrada: R$ {activeTrackedOrder.tipAmount},00. Obrigado!
                           </p>
                         ) : null}
@@ -2755,7 +2501,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setActiveTab('feitos')}
-                      className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold cursor-pointer"
+                      className="px-4 py-2 rounded-xl bg-[#0066FF] hover:bg-[#0088FF] text-white text-xs font-bold cursor-pointer"
                     >
                       Ver na Galeria de Serviços Feitos
                     </button>
@@ -2769,11 +2515,11 @@ export default function App() {
         {/* ==================== SEÇÃO: PAINEL ADM, FIDELIDADE & EDITOR ==================== */}
         {activeTab === 'painel' && (
           <section className="py-12 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-            <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#220A0F]/95 via-[#0D0507]/95 to-[#090305]/95 p-6 sm:p-8 border border-red-500/50 shadow-[0_0_40px_rgba(220,38,38,0.22)]">
+            <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#0A1730]/95 via-[#060B14]/95 to-[#04070E]/95 p-6 sm:p-8 border border-[#0077FF]/50 shadow-[0_0_40px_rgba(0,102,255,0.22)]">
               <div className="grid lg:grid-cols-12 gap-8 items-center">
-                <div className="lg:col-span-6 space-y-3">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-500/20 text-amber-200 text-xs font-bold uppercase border border-red-400/40">
-                    <Trophy className="w-4 h-4 text-amber-300" />
+                <div className="lg:col-span-7 space-y-3">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#00D4FF]/15 text-[#00D4FF] text-xs font-bold uppercase">
+                    <Trophy className="w-4 h-4" />
                     Clube VIP {siteConfig.business.nameHighlight}
                   </div>
                   <h2 className="text-2xl sm:text-3xl font-black text-white">
@@ -2782,100 +2528,60 @@ export default function App() {
                   <p className="text-sm text-slate-300">
                     Complete <strong>{siteConfig.business.loyaltyGoal} lavagens</strong> no{' '}
                     {siteConfig.business.nameFirst} {siteConfig.business.nameHighlight} e ganhe{' '}
-                    <span className="text-amber-300 font-bold">
+                    <span className="text-[#00D4FF] font-bold">
                       {siteConfig.business.loyaltyReward}!
                     </span>
                   </p>
-
-                  {/* Consulta rápida pela placa do cliente */}
-                  <div className="pt-1 max-w-xs">
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                      Consultar seus selos pela placa
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={8}
-                      placeholder="Digite sua placa (ex: ABC-1D23)"
-                      value={loyaltyPlateSearch}
-                      onChange={(e) => setLoyaltyPlateSearch(e.target.value.toUpperCase())}
-                      className="w-full px-3.5 py-2 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-xs text-white font-mono uppercase"
-                    />
-                  </div>
-
-                  {(() => {
-                    const activeStamps = loyaltyPlateCustomer
-                      ? Math.min(siteConfig.business.loyaltyGoal, loyaltyPlateCustomer.loyaltyStamps)
-                      : loyaltyStamps;
-                    const hasPlateQuery = normalizePlate(loyaltyPlateSearch).length >= 7;
-                    return (
-                      <p className="text-xs text-slate-400">
-                        {hasPlateQuery && !loyaltyPlateCustomer
-                          ? 'Placa ainda sem lavagens concluídas registradas.'
-                          : activeStamps >= siteConfig.business.loyaltyGoal
-                          ? 'Parabéns! Completou as 7 lavagens e já tem 1 lavagem grátis liberada!'
-                          : `Acumulado: ${activeStamps} de ${siteConfig.business.loyaltyGoal} lavagens.`}
-                      </p>
-                    );
-                  })()}
+                  <p className="text-xs text-slate-400">
+                    {loyaltyStamps >= siteConfig.business.loyaltyGoal
+                      ? 'Parabéns! Você atingiu todos os selos e já pode resgatar sua lavagem grátis!'
+                      : `Você acumulou ${loyaltyStamps} de ${siteConfig.business.loyaltyGoal} selos.`}
+                  </p>
                 </div>
 
-                <div className="lg:col-span-6">
-                  {(() => {
-                    const activeStamps = loyaltyPlateCustomer
-                      ? Math.min(siteConfig.business.loyaltyGoal, loyaltyPlateCustomer.loyaltyStamps)
-                      : loyaltyStamps;
-                    return (
-                      <>
-                        <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 bg-[#040203]/90 p-4 rounded-2xl border border-red-950">
-                          {Array.from(
-                            { length: siteConfig.business.loyaltyGoal },
-                            (_, idx) => idx + 1
-                          ).map((num) => {
-                            const earned = num <= activeStamps;
-                            const isGoal = num === siteConfig.business.loyaltyGoal;
-                            return (
-                              <div
-                                key={num}
-                                className={`aspect-square rounded-xl flex flex-col items-center justify-center border transition-all ${
-                                  earned
-                                    ? isGoal
-                                      ? 'bg-gradient-to-b from-emerald-500 to-amber-400 border-emerald-300 text-[#040203]'
-                                      : 'bg-gradient-to-b from-red-600 to-red-800 border-red-400 text-white shadow-[0_0_15px_rgba(220,38,38,0.35)]'
-                                    : 'bg-[#0D0507] border-red-950 text-slate-600'
-                                }`}
-                              >
-                                {isGoal ? (
-                                  <Award className="w-5 h-5" />
-                                ) : earned ? (
-                                  <CheckCircle2 className="w-5 h-5" />
-                                ) : (
-                                  <span className="font-black text-sm">{num}</span>
-                                )}
-                                <span className="text-[9px] font-bold uppercase mt-1">
-                                  {isGoal ? 'Grátis' : `${num}ª`}
-                                </span>
-                              </div>
-                            );
-                          })}
+                <div className="lg:col-span-5">
+                  <div className="grid grid-cols-5 gap-2.5 bg-[#020408]/90 p-4 rounded-2xl border border-blue-950">
+                    {Array.from(
+                      { length: siteConfig.business.loyaltyGoal },
+                      (_, idx) => idx + 1
+                    ).map((num) => {
+                      const earned = num <= loyaltyStamps;
+                      return (
+                        <div
+                          key={num}
+                          className={`aspect-square rounded-xl flex flex-col items-center justify-center border transition-all ${
+                            earned
+                              ? 'bg-gradient-to-b from-[#0066FF] to-[#0044AA] border-[#00D4FF] text-white shadow-[0_0_15px_rgba(0,212,255,0.35)]'
+                              : 'bg-[#060B14] border-blue-950 text-slate-600'
+                          }`}
+                        >
+                          {num === siteConfig.business.loyaltyGoal ? (
+                            <Award className="w-6 h-6" />
+                          ) : earned ? (
+                            <CheckCircle2 className="w-6 h-6" />
+                          ) : (
+                            <span className="font-black text-sm">{num}</span>
+                          )}
+                          <span className="text-[9px] font-bold uppercase mt-1">
+                            {num === siteConfig.business.loyaltyGoal ? 'Grátis' : `Selo ${num}`}
+                          </span>
                         </div>
+                      );
+                    })}
+                  </div>
 
-                        {!loyaltyPlateCustomer && loyaltyStamps >= siteConfig.business.loyaltyGoal && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setLoyaltyStamps(0);
-                              showToast(
-                                'Cortesia resgatada! Apresente o código CORTESIA-FARO no box.'
-                              );
-                            }}
-                            className="w-full mt-3 py-2.5 rounded-xl font-extrabold text-xs bg-gradient-to-r from-emerald-500 to-amber-400 text-[#040203] cursor-pointer"
-                          >
-                            Resgatar Lavagem Grátis Agora
-                          </button>
-                        )}
-                      </>
-                    );
-                  })()}
+                  {loyaltyStamps >= siteConfig.business.loyaltyGoal && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLoyaltyStamps(0);
+                        showToast('Cortesia resgatada! Apresente o código CORTESIA-FARO no box.');
+                      }}
+                      className="w-full mt-3 py-2.5 rounded-xl font-extrabold text-xs bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] cursor-pointer"
+                    >
+                      Resgatar Lavagem Grátis Agora
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -2884,25 +2590,37 @@ export default function App() {
               <div className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 className="text-2xl font-black text-white">
-                    Painel ADM • Clientes, Atendimentos & Editor
+                    Painel ADM • Configurações & Atendimentos
                   </h2>
                 </div>
                 <AdminLockCard onUnlock={handleUnlockAdmin} />
               </div>
             ) : (
-            <div className="space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
                 <h2 className="text-2xl font-black text-white">
-                  Painel ADM • Gestão Completa
+                  Painel ADM • Configurações & Atendimentos
                 </h2>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => setActiveTab('feitos')}
-                    className="px-4 py-2 rounded-xl text-xs font-bold border bg-[#0D0507] hover:bg-[#1A080C] text-red-300 border-red-500/40 flex items-center gap-1.5 cursor-pointer"
+                    className="px-4 py-2 rounded-xl text-xs font-bold border bg-[#060B14] hover:bg-[#0A1324] text-[#00D4FF] border-[#0088FF]/50 flex items-center gap-1.5 cursor-pointer"
                   >
                     <Camera className="w-3.5 h-3.5" />
                     Ver Serviços Feitos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowSiteEditor((prev) => !prev)}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 transition cursor-pointer ${
+                      showSiteEditor
+                        ? 'bg-[#00D4FF] text-[#020408] border-[#00D4FF]'
+                        : 'bg-[#060B14] hover:bg-[#0A1324] text-[#00D4FF] border-[#0088FF]/50'
+                    }`}
+                  >
+                    <Sliders className="w-3.5 h-3.5" />
+                    {showSiteEditor ? 'Ocultar Painel ADM' : 'Abrir Painel ADM'}
                   </button>
                   <button
                     type="button"
@@ -2910,14 +2628,14 @@ export default function App() {
                       setBookingStep(1);
                       setActiveTab('agendar');
                     }}
-                    className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-[#0066FF] hover:bg-[#0088FF] text-white text-xs font-bold cursor-pointer"
                   >
                     + Novo Agendamento
                   </button>
                   <button
                     type="button"
                     onClick={handleLockAdmin}
-                    className="px-4 py-2 rounded-xl bg-[#1A080C] hover:bg-red-950/80 border border-red-900/60 hover:border-red-500/60 text-slate-300 hover:text-red-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-[#0A1324] hover:bg-red-950/60 border border-blue-900/60 hover:border-red-500/50 text-slate-300 hover:text-red-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                   >
                     <Lock className="w-3.5 h-3.5" />
                     Bloquear ADM
@@ -2925,90 +2643,33 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Abas internas do Painel ADM */}
-              <div className="flex flex-wrap gap-2 bg-[#0D0507]/95 p-2 rounded-2xl border border-red-950">
-                <button
-                  type="button"
-                  onClick={() => setAdminSubTab('atendimentos')}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
-                    adminSubTab === 'atendimentos'
-                      ? 'bg-gradient-to-r from-red-700 to-red-500 text-white shadow-[0_0_16px_rgba(220,38,38,0.4)]'
-                      : 'text-slate-400 hover:text-white hover:bg-red-950/40'
-                  }`}
-                >
-                  <Car className="w-4 h-4" />
-                  Atendimentos & Box ({orders.length})
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setAdminSubTab('clientes')}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
-                    adminSubTab === 'clientes'
-                      ? 'bg-gradient-to-r from-red-700 to-red-500 text-white shadow-[0_0_16px_rgba(220,38,38,0.4)]'
-                      : 'text-slate-400 hover:text-white hover:bg-red-950/40'
-                  }`}
-                >
-                  <Users className="w-4 h-4" />
-                  Clientes ({customers.length})
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowSiteEditor(true);
-                    setAdminSubTab('editor');
-                  }}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
-                    adminSubTab === 'editor'
-                      ? 'bg-gradient-to-r from-red-700 to-red-500 text-white shadow-[0_0_16px_rgba(220,38,38,0.4)]'
-                      : 'text-slate-400 hover:text-white hover:bg-red-950/40'
-                  }`}
-                >
-                  <Sliders className="w-4 h-4" />
-                  Editor do Site
-                </button>
-              </div>
-
-              {adminSubTab === 'atendimentos' && (
-                <AdminOrdersBoard
-                  orders={orders}
-                  washSteps={WASH_STEPS}
-                  onSetWashStep={handleSetWashStep}
-                  onUpdatePaymentStatus={handleUpdateOrderPayment}
-                  onDeleteOrder={handleDeleteOrder}
-                  onTrackOrder={(code) => {
-                    setTrackedOrderCode(code);
-                    setTrackQuery(code);
-                    setActiveTab('acompanhar');
-                  }}
-                  onOpenPayment={(order) => {
-                    setSelectedOrderForPayment(order);
-                    setBookingStep(4);
-                    setActiveTab('agendar');
-                  }}
-                />
+              {showSiteEditor && (
+                <div className="mb-8">
+                  <SiteEditorPanel
+                    config={siteConfig}
+                    onSave={handleSaveSiteConfig}
+                    onReset={handleResetSiteConfig}
+                  />
+                </div>
               )}
 
-              {adminSubTab === 'clientes' && (
-                <AdminCustomersTab
-                  customers={customers}
-                  loyaltyGoal={siteConfig.business.loyaltyGoal}
-                  onAddCustomer={handleAddCustomer}
-                  onUpdateCustomer={handleUpdateCustomer}
-                  onIncrementWash={handleIncrementCustomerWash}
-                  onRedeemFreeWash={handleRedeemCustomerFreeWash}
-                  onDeleteCustomer={handleDeleteCustomer}
-                />
-              )}
-
-              {adminSubTab === 'editor' && showSiteEditor && (
-                <SiteEditorPanel
-                  config={siteConfig}
-                  onSave={handleSaveSiteConfig}
-                  onReset={handleResetSiteConfig}
-                />
-              )}
+              <AdminOrdersBoard
+                orders={orders}
+                washSteps={WASH_STEPS}
+                onSetWashStep={handleSetWashStep}
+                onUpdatePaymentStatus={handleUpdateOrderPayment}
+                onDeleteOrder={handleDeleteOrder}
+                onTrackOrder={(code) => {
+                  setTrackedOrderCode(code);
+                  setTrackQuery(code);
+                  setActiveTab('acompanhar');
+                }}
+                onOpenPayment={(order) => {
+                  setSelectedOrderForPayment(order);
+                  setBookingStep(4);
+                  setActiveTab('agendar');
+                }}
+              />
             </div>
             )}
           </section>
@@ -3016,7 +2677,7 @@ export default function App() {
       </main>
 
       {/* RODAPÉ */}
-      <footer className="relative z-10 bg-[#040203]/90 backdrop-blur-xl border-t border-red-950/80 py-10 mt-16">
+      <footer className="relative z-10 bg-[#020408]/90 backdrop-blur-xl border-t border-blue-950/80 py-10 mt-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-3">
             <FaroWolfBadge src={logoUrl} size="sm" />
@@ -3034,13 +2695,13 @@ export default function App() {
           <div className="flex flex-wrap items-center justify-center gap-6 text-xs text-slate-400">
             {siteConfig.business.address && (
               <span className="flex items-center gap-1.5">
-                <MapPin className="w-4 h-4 text-red-400" />
+                <MapPin className="w-4 h-4 text-[#00D4FF]" />
                 {siteConfig.business.address}
               </span>
             )}
             {siteConfig.business.phoneDisplay && (
               <span className="flex items-center gap-1.5">
-                <Phone className="w-4 h-4 text-amber-300" />
+                <Phone className="w-4 h-4 text-[#0088FF]" />
                 {siteConfig.business.phoneDisplay}
               </span>
             )}

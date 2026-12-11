@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Edit3,
   Gift,
-  IdCard,
   Minus,
   Phone,
   Plus,
@@ -18,14 +17,13 @@ import {
   X
 } from 'lucide-react';
 import { CustomerRecord, ServiceCategory } from '../types';
-import { formatCpf, normalizePlate } from '../utils/storage';
+import { normalizePlate } from '../utils/storage';
 
 interface AdminCustomersTabProps {
   customers: CustomerRecord[];
   loyaltyGoal: number;
   onAddCustomer: (data: {
     name: string;
-    cpf: string;
     plate: string;
     phone: string;
     vehicleModel: string;
@@ -52,7 +50,6 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
 
   // Formulário de cadastro manual de cliente
   const [name, setName] = useState('');
-  const [cpf, setCpf] = useState('');
   const [plate, setPlate] = useState('');
   const [phone, setPhone] = useState('');
   const [vehicleModel, setVehicleModel] = useState('');
@@ -64,7 +61,6 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState({
     name: '',
-    cpf: '',
     plate: '',
     phone: '',
     vehicleModel: '',
@@ -83,7 +79,6 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
 
   const filteredCustomers = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    const qDigits = searchTerm.replace(/\D/g, '');
     const qPlate = normalizePlate(searchTerm);
     return customers.filter((c) => {
       const hasFree = c.freeWashesAvailable > 0 || c.loyaltyStamps >= loyaltyGoal;
@@ -91,8 +86,6 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
       if (!q) return true;
       return (
         c.name.toLowerCase().includes(q) ||
-        c.cpf.toLowerCase().includes(q) ||
-        (qDigits.length > 0 && c.cpf.replace(/\D/g, '').includes(qDigits)) ||
         c.plate.toLowerCase().includes(q) ||
         (qPlate.length > 0 && normalizePlate(c.plate).includes(qPlate)) ||
         c.vehicleModel.toLowerCase().includes(q) ||
@@ -104,14 +97,9 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
   const handleCreateCustomer = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanName = name.trim();
-    const cleanCpfDigits = cpf.replace(/\D/g, '');
     const cleanPlate = normalizePlate(plate);
     if (!cleanName) {
       setFormError('Informe o nome do cliente.');
-      return;
-    }
-    if (cleanCpfDigits.length !== 11) {
-      setFormError('Informe um CPF válido com 11 dígitos.');
       return;
     }
     if (cleanPlate.length < 7) {
@@ -122,7 +110,6 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
     setFormError('');
     onAddCustomer({
       name: cleanName,
-      cpf: formatCpf(cleanCpfDigits),
       plate: plate.trim().toUpperCase(),
       phone: phone.trim(),
       vehicleModel: vehicleModel.trim() || (category === 'moto' ? 'Moto' : 'Veículo'),
@@ -131,7 +118,6 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
     });
 
     setName('');
-    setCpf('');
     setPlate('');
     setPhone('');
     setVehicleModel('');
@@ -142,7 +128,6 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
     setEditingId(customer.id);
     setEditDraft({
       name: customer.name,
-      cpf: customer.cpf,
       plate: customer.plate,
       phone: customer.phone,
       vehicleModel: customer.vehicleModel,
@@ -152,12 +137,8 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
 
   const saveEdit = (id: string) => {
     if (!editDraft.name.trim() || normalizePlate(editDraft.plate).length < 7) return;
-    const cpfDigits = editDraft.cpf.replace(/\D/g, '');
-    if (editDraft.cpf.trim() && cpfDigits.length !== 11) return;
-
     onUpdateCustomer(id, {
       name: editDraft.name.trim(),
-      cpf: cpfDigits.length === 11 ? formatCpf(cpfDigits) : '',
       plate: editDraft.plate.trim().toUpperCase(),
       phone: editDraft.phone.trim(),
       vehicleModel: editDraft.vehicleModel.trim(),
@@ -172,13 +153,13 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
           { label: 'Clientes Cadastrados', value: stats.totalCustomers, accent: 'text-white' },
-          { label: 'Lavagens Computadas', value: stats.totalWashes, accent: 'text-red-400' },
+          { label: 'Lavagens Computadas', value: stats.totalWashes, accent: 'text-[#00D4FF]' },
           { label: 'Com Lavagem Grátis', value: stats.withFree, accent: 'text-emerald-400' },
           { label: 'Cortesias Resgatadas', value: stats.redeemed, accent: 'text-amber-300' }
         ].map((card) => (
           <div
             key={card.label}
-            className="bg-[#0D0507]/95 rounded-2xl p-4 border border-red-950"
+            className="bg-[#060B14]/95 rounded-2xl p-4 border border-blue-950"
           >
             <span className="block text-[11px] font-semibold text-slate-400">{card.label}</span>
             <span className={`text-2xl font-black mt-1 block ${card.accent}`}>{card.value}</span>
@@ -189,13 +170,13 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
       {/* Cadastro Manual de Cliente */}
       <form
         onSubmit={handleCreateCustomer}
-        className="bg-[#0D0507]/95 rounded-3xl p-5 sm:p-6 border border-red-900/60 space-y-4"
+        className="bg-[#060B14]/95 rounded-3xl p-5 sm:p-6 border border-blue-900/60 space-y-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <UserPlus className="w-4 h-4 text-red-400" />
+            <UserPlus className="w-4 h-4 text-[#00D4FF]" />
             <h3 className="text-sm font-extrabold uppercase tracking-wider text-white">
-              Cadastrar Cliente (Nome, CPF & Placa)
+              Cadastrar Cliente (Nome & Placa)
             </h3>
           </div>
           <span className="text-[11px] text-slate-400">
@@ -213,55 +194,42 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
               placeholder="Nome completo"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-xs text-white"
+              className="w-full px-3 py-2 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-xs text-white"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] font-bold text-slate-400 mb-1">CPF *</label>
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={14}
-              placeholder="000.000.000-00"
-              value={cpf}
-              onChange={(e) => setCpf(formatCpf(e.target.value))}
-              className="w-full px-3 py-2 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-xs text-white font-mono"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold text-slate-400 mb-1">
-              Placa do Veículo *
-            </label>
+            <label className="block text-[11px] font-bold text-slate-400 mb-1">Placa *</label>
             <input
               type="text"
               maxLength={8}
               placeholder="ABC-1D23"
               value={plate}
               onChange={(e) => setPlate(e.target.value.toUpperCase())}
-              className="w-full px-3 py-2 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-xs text-white font-mono uppercase"
+              className="w-full px-3 py-2 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-xs text-white font-mono uppercase"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] font-bold text-slate-400 mb-1">Modelo / WhatsApp</label>
-            <div className="grid grid-cols-2 gap-1.5">
-              <input
-                type="text"
-                placeholder="Ex: Onix"
-                value={vehicleModel}
-                onChange={(e) => setVehicleModel(e.target.value)}
-                className="w-full px-2.5 py-2 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-xs text-white"
-              />
-              <input
-                type="tel"
-                placeholder="WhatsApp"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full px-2.5 py-2 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-xs text-white"
-              />
-            </div>
+            <label className="block text-[11px] font-bold text-slate-400 mb-1">Modelo</label>
+            <input
+              type="text"
+              placeholder="Ex: Onix, CG 160"
+              value={vehicleModel}
+              onChange={(e) => setVehicleModel(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-xs text-white"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-400 mb-1">WhatsApp</label>
+            <input
+              type="tel"
+              placeholder="(71) 99999-0000"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-xs text-white"
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-2">
@@ -270,7 +238,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as ServiceCategory)}
-                className="w-full px-2 py-2 rounded-xl bg-[#040203] border border-red-900/60 text-xs text-white focus:outline-none"
+                className="w-full px-2 py-2 rounded-xl bg-[#020408] border border-blue-900/60 text-xs text-white focus:outline-none"
               >
                 <option value="carro">Carro</option>
                 <option value="moto">Moto</option>
@@ -283,7 +251,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                 min={0}
                 value={initialWashes}
                 onChange={(e) => setInitialWashes(e.target.value)}
-                className="w-full px-2.5 py-2 rounded-xl bg-[#040203] border border-red-900/60 text-xs text-amber-300 font-bold focus:outline-none"
+                className="w-full px-2.5 py-2 rounded-xl bg-[#020408] border border-blue-900/60 text-xs text-[#00D4FF] font-bold focus:outline-none"
               />
             </div>
           </div>
@@ -294,24 +262,24 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
         <div className="flex justify-end">
           <button
             type="submit"
-            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-red-700 via-red-600 to-red-500 text-white text-xs font-extrabold flex items-center gap-1.5 hover:brightness-110 shadow-[0_0_20px_rgba(220,38,38,0.45)] cursor-pointer"
+            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] text-xs font-extrabold flex items-center gap-1.5 hover:brightness-110 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            Cadastrar Cliente
+            Salvar Cliente na Lista
           </button>
         </div>
       </form>
 
       {/* Busca e Filtro */}
-      <div className="bg-[#0D0507]/95 rounded-2xl p-4 border border-red-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-[#060B14]/95 rounded-2xl p-4 border border-blue-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setOnlyFreeFilter(false)}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center gap-1.5 ${
               !onlyFreeFilter
-                ? 'bg-red-600 border-red-400 text-white'
-                : 'bg-[#040203] border-red-950 text-slate-400 hover:text-white'
+                ? 'bg-[#0066FF] border-[#00D4FF] text-white'
+                : 'bg-[#020408] border-blue-950 text-slate-400 hover:text-white'
             }`}
           >
             <Users className="w-3.5 h-3.5" />
@@ -323,7 +291,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center gap-1.5 ${
               onlyFreeFilter
                 ? 'bg-emerald-600/30 border-emerald-400 text-emerald-300'
-                : 'bg-[#040203] border-red-950 text-slate-400 hover:text-white'
+                : 'bg-[#020408] border-blue-950 text-slate-400 hover:text-white'
             }`}
           >
             <Gift className="w-3.5 h-3.5" />
@@ -331,21 +299,21 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
           </button>
         </div>
 
-        <div className="relative w-full sm:w-80">
+        <div className="relative w-full sm:w-72">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Buscar cliente por nome, CPF ou placa"
+            placeholder="Buscar cliente por nome ou placa"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-xs text-white"
+            className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-xs text-white"
           />
         </div>
       </div>
 
       {/* Lista de Clientes */}
       {filteredCustomers.length === 0 ? (
-        <div className="bg-[#0D0507]/95 rounded-2xl p-8 border border-red-950 text-center text-sm text-slate-400">
+        <div className="bg-[#060B14]/95 rounded-2xl p-8 border border-blue-950 text-center text-sm text-slate-400">
           {customers.length === 0
             ? 'Nenhum cliente cadastrado ainda. Cadastre acima ou aguarde o próximo agendamento/lavagem.'
             : 'Nenhum cliente encontrado com os filtros aplicados.'}
@@ -361,14 +329,14 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
             return (
               <div
                 key={customer.id}
-                className={`bg-[#0D0507]/95 rounded-2xl p-5 border transition space-y-4 ${
+                className={`bg-[#060B14]/95 rounded-2xl p-5 border transition space-y-4 ${
                   hasFreeWash
                     ? 'border-emerald-400/60 shadow-[0_0_28px_rgba(16,185,129,0.16)]'
-                    : 'border-red-950'
+                    : 'border-blue-950'
                 }`}
               >
                 {isEditing ? (
-                  <div className="grid sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
                     <div>
                       <label className="block text-[11px] font-bold text-slate-400 mb-1">
                         Nome
@@ -377,22 +345,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                         type="text"
                         value={editDraft.name}
                         onChange={(e) => setEditDraft((p) => ({ ...p, name: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-[#040203] border border-red-900/60 text-xs text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-400 mb-1">
-                        CPF
-                      </label>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={14}
-                        value={editDraft.cpf}
-                        onChange={(e) =>
-                          setEditDraft((p) => ({ ...p, cpf: formatCpf(e.target.value) }))
-                        }
-                        className="w-full px-3 py-2 rounded-xl bg-[#040203] border border-red-900/60 text-xs text-white font-mono"
+                        className="w-full px-3 py-2 rounded-xl bg-[#020408] border border-blue-900/60 text-xs text-white"
                       />
                     </div>
                     <div>
@@ -406,7 +359,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                         onChange={(e) =>
                           setEditDraft((p) => ({ ...p, plate: e.target.value.toUpperCase() }))
                         }
-                        className="w-full px-3 py-2 rounded-xl bg-[#040203] border border-red-900/60 text-xs text-white font-mono uppercase"
+                        className="w-full px-3 py-2 rounded-xl bg-[#020408] border border-blue-900/60 text-xs text-white font-mono uppercase"
                       />
                     </div>
                     <div>
@@ -419,7 +372,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                         onChange={(e) =>
                           setEditDraft((p) => ({ ...p, vehicleModel: e.target.value }))
                         }
-                        className="w-full px-3 py-2 rounded-xl bg-[#040203] border border-red-900/60 text-xs text-white"
+                        className="w-full px-3 py-2 rounded-xl bg-[#020408] border border-blue-900/60 text-xs text-white"
                       />
                     </div>
                     <div>
@@ -430,14 +383,14 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                         type="tel"
                         value={editDraft.phone}
                         onChange={(e) => setEditDraft((p) => ({ ...p, phone: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-[#040203] border border-red-900/60 text-xs text-white"
+                        className="w-full px-3 py-2 rounded-xl bg-[#020408] border border-blue-900/60 text-xs text-white"
                       />
                     </div>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => saveEdit(customer.id)}
-                        className="flex-1 py-2 px-3 rounded-xl bg-red-600 text-white text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
+                        className="flex-1 py-2 px-3 rounded-xl bg-[#0066FF] text-white text-xs font-bold flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <Check className="w-3.5 h-3.5" />
                         Salvar
@@ -445,7 +398,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                       <button
                         type="button"
                         onClick={() => setEditingId(null)}
-                        className="p-2 rounded-xl bg-[#040203] border border-red-950 text-slate-400 hover:text-white cursor-pointer"
+                        className="p-2 rounded-xl bg-[#020408] border border-blue-950 text-slate-400 hover:text-white cursor-pointer"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -458,14 +411,14 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                         <span className="font-black text-white text-base sm:text-lg">
                           {customer.name}
                         </span>
-                        <span className="font-mono font-extrabold text-xs px-2.5 py-0.5 rounded-lg bg-red-600/20 text-red-300 border border-red-500/50">
+                        <span className="font-mono font-extrabold text-xs px-2.5 py-0.5 rounded-lg bg-[#0066FF]/20 text-[#00D4FF] border border-[#0088FF]/50">
                           {customer.plate}
                         </span>
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#040203] border border-red-900 text-slate-300">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#020408] border border-blue-900 text-slate-300">
                           {customer.category === 'moto' ? (
-                            <Bike className="w-3 h-3 text-red-400" />
+                            <Bike className="w-3 h-3 text-[#00D4FF]" />
                           ) : (
-                            <Car className="w-3 h-3 text-red-400" />
+                            <Car className="w-3 h-3 text-[#00D4FF]" />
                           )}
                           {customer.vehicleModel || (customer.category === 'moto' ? 'Moto' : 'Carro')}
                         </span>
@@ -478,16 +431,9 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
-                        <span className="inline-flex items-center gap-1">
-                          <IdCard className="w-3 h-3 text-amber-300" />
-                          CPF:{' '}
-                          <strong className="text-slate-200 font-mono">
-                            {customer.cpf || 'Não informado'}
-                          </strong>
-                        </span>
                         {customer.phone && (
                           <span className="inline-flex items-center gap-1">
-                            <Phone className="w-3 h-3 text-red-400" />
+                            <Phone className="w-3 h-3 text-[#00D4FF]" />
                             {customer.phone}
                           </span>
                         )}
@@ -514,14 +460,14 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                         onClick={() => onIncrementWash(customer.id, -1)}
                         disabled={customer.loyaltyStamps <= 0 && customer.totalWashes <= 0}
                         title="Remover 1 lavagem"
-                        className="p-2 rounded-xl bg-[#040203] hover:bg-red-950 border border-red-950 text-slate-300 cursor-pointer disabled:opacity-40"
+                        className="p-2 rounded-xl bg-[#020408] hover:bg-blue-950 border border-blue-950 text-slate-300 cursor-pointer disabled:opacity-40"
                       >
                         <Minus className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
                         onClick={() => onIncrementWash(customer.id, 1)}
-                        className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                        className="px-3.5 py-2 rounded-xl bg-[#0066FF] hover:bg-[#0088FF] text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />1 Lavagem
                       </button>
@@ -530,7 +476,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                         <button
                           type="button"
                           onClick={() => onRedeemFreeWash(customer.id)}
-                          className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-amber-400 text-[#040203] text-xs font-extrabold flex items-center gap-1.5 hover:brightness-110 cursor-pointer"
+                          className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-[#00D4FF] text-[#020408] text-xs font-extrabold flex items-center gap-1.5 hover:brightness-110 cursor-pointer"
                         >
                           <Gift className="w-3.5 h-3.5" />
                           Resgatar Grátis
@@ -541,7 +487,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                         type="button"
                         onClick={() => startEdit(customer)}
                         title="Editar cliente"
-                        className="p-2 rounded-xl bg-[#040203] hover:bg-red-950 border border-red-950 text-slate-400 hover:text-white cursor-pointer"
+                        className="p-2 rounded-xl bg-[#020408] hover:bg-blue-950 border border-blue-950 text-slate-400 hover:text-white cursor-pointer"
                       >
                         <Edit3 className="w-4 h-4" />
                       </button>
@@ -550,7 +496,7 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                         type="button"
                         onClick={() => onDeleteCustomer(customer.id)}
                         title="Excluir cliente"
-                        className="p-2 rounded-xl bg-[#040203] hover:bg-red-950/80 border border-red-950 hover:border-red-500/60 text-slate-400 hover:text-red-300 cursor-pointer"
+                        className="p-2 rounded-xl bg-[#020408] hover:bg-red-950/60 border border-blue-950 hover:border-red-500/50 text-slate-400 hover:text-red-300 cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -559,9 +505,9 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                 )}
 
                 {/* Barra Visual dos 7 Selos */}
-                <div className="p-3 rounded-2xl bg-[#040203]/90 border border-red-950/80 space-y-2">
+                <div className="p-3 rounded-2xl bg-[#020408]/90 border border-blue-950/80 space-y-2">
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-bold uppercase tracking-wider text-red-400">
+                    <span className="font-bold uppercase tracking-wider text-[#00D4FF]">
                       Progresso para Lavagem Grátis ({filledStamps}/{loyaltyGoal})
                     </span>
                     <span className="text-slate-400">
@@ -580,9 +526,9 @@ export const AdminCustomersTab: React.FC<AdminCustomersTabProps> = ({
                           className={`py-2 px-1 rounded-xl border flex flex-col items-center justify-center text-center transition ${
                             earned
                               ? isGoal
-                                ? 'bg-gradient-to-b from-emerald-500 to-amber-400 border-emerald-300 text-[#040203] font-black'
-                                : 'bg-gradient-to-b from-red-600 to-red-800 border-red-400 text-white'
-                              : 'bg-[#0D0507] border-red-950 text-slate-600'
+                                ? 'bg-gradient-to-b from-emerald-500 to-[#0088FF] border-emerald-300 text-[#020408] font-black'
+                                : 'bg-gradient-to-b from-[#0066FF] to-[#0044AA] border-[#00D4FF] text-white'
+                              : 'bg-[#060B14] border-blue-950 text-slate-600'
                           }`}
                         >
                           {isGoal ? (

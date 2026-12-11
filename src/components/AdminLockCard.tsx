@@ -45,10 +45,10 @@ export const AdminLockCard: React.FC<AdminLockCardProps> = ({ onUnlock }) => {
           Painel ADM Bloqueado • Senha Não Configurada
         </h3>
         <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-          Para manter o repositório público no GitHub seguro, nenhuma senha ou credencial fica salva no código ou na pasta <code className="text-red-400">public/</code>.
+          Para manter o repositório público no GitHub seguro, nenhuma senha ou credencial fica salva no código ou na pasta <code className="text-[#00D4FF]">public/</code>.
         </p>
-        <div className="p-4 rounded-2xl bg-[#040203] border border-red-950 text-left text-xs text-slate-300 space-y-2">
-          <p className="font-bold text-red-400">Como ativar o acesso ADM:</p>
+        <div className="p-4 rounded-2xl bg-[#020408] border border-blue-950 text-left text-xs text-slate-300 space-y-2">
+          <p className="font-bold text-[#00D4FF]">Como ativar o acesso ADM:</p>
           <p>
             1. No GitHub, abra <strong>Settings → Secrets and variables → Actions</strong> e crie o secret{' '}
             <code className="text-white font-mono">ADMIN_PASSWORD_HASH</code> com o hash SHA-256 da sua senha.
@@ -65,18 +65,18 @@ export const AdminLockCard: React.FC<AdminLockCardProps> = ({ onUnlock }) => {
   return (
     <form
       onSubmit={handleSubmit}
-      className="bg-[#0D0507]/95 backdrop-blur-xl rounded-3xl p-6 sm:p-8 border border-red-900/60 shadow-[0_0_40px_rgba(220,38,38,0.2)] max-w-md mx-auto space-y-5"
+      className="bg-[#060B14]/95 backdrop-blur-xl rounded-3xl p-6 sm:p-8 border border-blue-900/60 shadow-[0_0_40px_rgba(0,102,255,0.18)] max-w-md mx-auto space-y-5"
     >
       <div className="text-center space-y-2">
-        <div className="w-14 h-14 rounded-2xl bg-red-600/15 border border-red-500/40 text-red-400 flex items-center justify-center mx-auto">
+        <div className="w-14 h-14 rounded-2xl bg-[#0066FF]/15 border border-[#00D4FF]/40 text-[#00D4FF] flex items-center justify-center mx-auto">
           <Lock className="w-7 h-7" />
         </div>
-        <span className="inline-block text-[11px] font-bold uppercase tracking-widest text-red-400">
+        <span className="inline-block text-[11px] font-bold uppercase tracking-widest text-[#00D4FF]">
           Área Restrita
         </span>
         <h3 className="text-2xl font-black text-white">Acesso do Administrador</h3>
         <p className="text-xs text-slate-400">
-          Digite a senha de ADM para liberar o Painel do Editor, clientes, preços, horários e gestão de atendimentos.
+          Digite a senha de ADM para liberar o Painel do Editor, preços, horários e gestão de atendimentos.
         </p>
       </div>
 
@@ -91,7 +91,7 @@ export const AdminLockCard: React.FC<AdminLockCardProps> = ({ onUnlock }) => {
             placeholder="Digite sua senha de administrador"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full pl-4 pr-11 py-3 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-sm text-white"
+            className="w-full pl-4 pr-11 py-3 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-sm text-white"
           />
           <button
             type="button"
@@ -114,7 +114,7 @@ export const AdminLockCard: React.FC<AdminLockCardProps> = ({ onUnlock }) => {
       <button
         type="submit"
         disabled={isChecking}
-        className="w-full py-3.5 rounded-xl font-extrabold text-sm bg-gradient-to-r from-red-700 via-red-600 to-red-500 text-white hover:brightness-110 transition shadow-[0_0_25px_rgba(220,38,38,0.45)] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+        className="w-full py-3.5 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] hover:brightness-110 transition shadow-[0_0_25px_rgba(0,180,255,0.4)] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
       >
         <ShieldCheck className="w-4 h-4" />
         {isChecking ? 'Verificando...' : 'Desbloquear Painel ADM'}
