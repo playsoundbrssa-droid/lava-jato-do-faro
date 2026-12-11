@@ -7,7 +7,7 @@ function sanitizeAscii(input: string, maxLen: number): string {
   return input
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^A-Za-z0-9 .\-/@+]/g, '')
+    .replace(/[^A-Za-z0-9 .\-/_@+]/g, '')
     .trim()
     .slice(0, maxLen);
 }

@@ -89,6 +89,7 @@ export const CompletedServicesSection: React.FC<CompletedServicesSectionProps> =
           )}
 
           <PostServiceReviewForm
+            key={activeEligibleOrder.code}
             order={activeEligibleOrder}
             business={business}
             fallbackImageUrl={fallbackImageUrl}

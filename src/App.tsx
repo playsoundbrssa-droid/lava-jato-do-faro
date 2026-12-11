@@ -103,10 +103,13 @@ const getNext7Days = () => {
   for (let i = 0; i < 7; i++) {
     const d = new Date(today);
     d.setDate(today.getDate() + i);
+    const year = d.getFullYear();
+    const monthNum = String(d.getMonth() + 1).padStart(2, '0');
+    const dayNumber = String(d.getDate()).padStart(2, '0');
     days.push({
-      fullDate: d.toISOString().split('T')[0],
+      fullDate: `${year}-${monthNum}-${dayNumber}`,
       dayName: i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : weekDays[d.getDay()],
-      dayNumber: String(d.getDate()).padStart(2, '0'),
+      dayNumber,
       month: months[d.getMonth()]
     });
   }
@@ -231,7 +234,7 @@ export default function App() {
     plate: '',
     serviceId: '',
     date: daysList[0].fullDate,
-    time: siteConfig.timeSlots.find((t) => !t.busy)?.time ?? '08:00',
+    time: siteConfig.timeSlots.find((t) => !t.busy)?.time ?? '',
     customerName: '',
     customerPhone: ''
   });
@@ -263,6 +266,19 @@ export default function App() {
       }
     }
   }, [siteConfig.services, bookingData.category, bookingData.serviceId]);
+
+  // Mantém horário sincronizado quando ADM altera ou bloqueia horários
+  useEffect(() => {
+    const isCurrentTimeFree = siteConfig.timeSlots.some(
+      (t) => t.time === bookingData.time && !t.busy
+    );
+    if (!isCurrentTimeFree) {
+      const firstAvailable = siteConfig.timeSlots.find((t) => !t.busy)?.time ?? '';
+      if (bookingData.time !== firstAvailable) {
+        setBookingData((prev) => ({ ...prev, time: firstAvailable }));
+      }
+    }
+  }, [siteConfig.timeSlots, bookingData.time]);
 
   // Estado da Tela de Acompanhamento
   const [trackQuery, setTrackQuery] = useState('');
@@ -351,7 +367,12 @@ export default function App() {
       }
     } else if (bookingStep === 2) {
       if (!bookingData.date) errors.date = 'Selecione uma data';
-      if (!bookingData.time) errors.time = 'Selecione um horário';
+      const slotStillFree = siteConfig.timeSlots.some(
+        (t) => t.time === bookingData.time && !t.busy
+      );
+      if (!bookingData.time || !slotStillFree) {
+        errors.time = 'Selecione um horário disponível';
+      }
     }
 
     if (Object.keys(errors).length > 0) {
@@ -1605,6 +1626,9 @@ export default function App() {
                             );
                           })}
                         </div>
+                        {formErrors.date && (
+                          <p className="text-xs text-sky-400 mt-2">{formErrors.date}</p>
+                        )}
                       </div>
 
                       <div>
@@ -1652,6 +1676,14 @@ export default function App() {
                             );
                           })}
                         </div>
+                        {siteConfig.timeSlots.every((slot) => slot.busy) && (
+                          <p className="text-xs text-amber-300 mt-2">
+                            Todos os horários estão ocupados no momento. Libere um horário no Painel ADM.
+                          </p>
+                        )}
+                        {formErrors.time && (
+                          <p className="text-xs text-sky-400 mt-2">{formErrors.time}</p>
+                        )}
                       </div>
 
                       <div className="pt-4 flex items-center justify-between">
@@ -1785,7 +1817,8 @@ export default function App() {
                       <div className="flex justify-between pt-2 border-t border-blue-950/80">
                         <span className="text-slate-400">Data e Hora:</span>
                         <span className="font-bold text-white">
-                          {bookingData.date.split('-').reverse().join('/')} às {bookingData.time}
+                          {bookingData.date.split('-').reverse().join('/')} às{' '}
+                          {bookingData.time || 'Não selecionado'}
                         </span>
                       </div>
                     </div>
@@ -1803,16 +1836,21 @@ export default function App() {
               activePaymentOrder && (
                 <div className="grid lg:grid-cols-12 gap-8">
                   <div className="lg:col-span-7">
-                    {activePaymentOrder.paymentStatus === 'paid' ? (
+                    {activePaymentOrder.paymentStatus === 'paid' ||
+                    activePaymentOrder.paymentStatus === 'on_pickup' ? (
                       <div className="bg-[#060B14]/95 backdrop-blur-xl rounded-3xl p-6 sm:p-8 border-2 border-[#00D4FF]/60 shadow-[0_0_45px_rgba(0,180,255,0.2)]">
                         <div className="flex flex-col items-center text-center pb-6 border-b border-blue-950">
                           <FaroWolfBadge src={logoUrl} size="sm" />
                           <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#00D4FF]/15 border border-[#00D4FF]/50 text-[#00D4FF] text-xs font-bold uppercase tracking-widest">
                             <CheckCircle2 className="w-4 h-4" />
-                            Pagamento Confirmado
+                            {activePaymentOrder.paymentStatus === 'paid'
+                              ? 'Pagamento Confirmado'
+                              : 'Reserva Confirmada'}
                           </div>
                           <h2 className="text-2xl font-black text-white mt-2">
-                            Comprovante Digital
+                            {activePaymentOrder.paymentStatus === 'paid'
+                              ? 'Comprovante Digital'
+                              : 'Pagamento na Retirada'}
                           </h2>
                           <p className="text-xs text-slate-400 mt-1">
                             Autenticação: #{activePaymentOrder.code}-AUTH
@@ -1845,7 +1883,11 @@ export default function App() {
                             </span>
                           </div>
                           <div className="flex justify-between pt-3 border-t border-blue-950 text-base">
-                            <span className="font-bold text-slate-300">Valor Pago:</span>
+                            <span className="font-bold text-slate-300">
+                              {activePaymentOrder.paymentStatus === 'paid'
+                                ? 'Valor Pago:'
+                                : 'Valor na Retirada:'}
+                            </span>
                             <span className="font-black text-xl text-[#00D4FF]">
                               R$ {activePaymentOrder.totalPrice},00
                             </span>
@@ -1994,10 +2036,13 @@ export default function App() {
                             </p>
                             <button
                               type="button"
+                              disabled={isProcessingPayment}
                               onClick={() => handleConfirmPayment('Pagar na Retirada')}
-                              className="w-full py-4 rounded-xl font-extrabold text-sm bg-[#0A1324] hover:bg-[#0077FF] border border-blue-900/60 text-white transition cursor-pointer"
+                              className="w-full py-4 rounded-xl font-extrabold text-sm bg-[#0A1324] hover:bg-[#0077FF] border border-blue-900/60 text-white transition cursor-pointer disabled:opacity-60"
                             >
-                              Confirmar Reserva para Pagar no Local
+                              {isProcessingPayment
+                                ? 'Confirmando reserva...'
+                                : 'Confirmar Reserva para Pagar no Local'}
                             </button>
                           </div>
                         )}

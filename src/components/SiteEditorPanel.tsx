@@ -136,7 +136,15 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    onSave(draft);
+    const normalized: SiteConfig = {
+      ...draft,
+      services: draft.services.map((s) => ({
+        ...s,
+        basePrice: Math.max(1, Number(s.basePrice) || 1)
+      }))
+    };
+    setDraft(normalized);
+    onSave(normalized);
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2500);
   };
@@ -469,10 +477,15 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
                     <input
                       type="number"
                       min={1}
-                      value={service.basePrice}
+                      value={service.basePrice === 0 ? '' : service.basePrice}
                       onChange={(e) =>
-                        updateService(idx, 'basePrice', Math.max(1, Number(e.target.value) || 0))
+                        updateService(idx, 'basePrice', Math.max(0, Number(e.target.value) || 0))
                       }
+                      onBlur={() => {
+                        if (service.basePrice < 1) {
+                          updateService(idx, 'basePrice', 1);
+                        }
+                      }}
                       className="w-full px-3 py-2 rounded-lg bg-[#060B14] border border-blue-900/50 text-xs text-[#00D4FF] font-bold"
                     />
                   </div>
