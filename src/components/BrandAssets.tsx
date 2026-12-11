@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Droplets, Sparkles, Zap } from 'lucide-react';
+import { Snowflake, Sparkles, Zap } from 'lucide-react';
 import { sanitizeImageSrc } from '../utils/storage';
 
 export const FALLBACK_LOGO_DATA_URI = `data:image/svg+xml;utf8,${encodeURIComponent(`
@@ -78,8 +78,8 @@ export const FaroWolfBadge: React.FC<FaroWolfBadgeProps> = ({ src, size = 'sm' }
   return (
     <OfficialBrandImage
       src={src}
-      alt="Logo Oficial Lava Jato Do Faro"
-      className={`relative ${dimensions} flex items-center justify-center shrink-0 group`}
+      alt="Logo Oficial Natalino Lava Jato Do Faro"
+      className={`relative ${dimensions} flex items-center justify-center shrink-0 group rounded-2xl overflow-hidden`}
       imgClassName="w-full h-full object-contain drop-shadow-[0_10px_22px_rgba(0,0,0,0.85)] group-hover:scale-105 transition-transform duration-300"
     />
   );
@@ -107,8 +107,9 @@ export const DarkBlueBackground: React.FC<DarkBlueBackgroundProps> = ({
           filter: 'saturate(1.2) contrast(1.06) blur(1.2px)'
         }}
       />
-      {/* Brilhos ambientais azul cobalto e ciano */}
+      {/* Brilhos ambientais azul cobalto, ciano e toque natalino */}
       <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[560px] h-[560px] rounded-full bg-[#0066FF]/15 blur-[140px]" />
+      <div className="absolute top-1/4 -left-24 w-[360px] h-[360px] rounded-full bg-red-600/10 blur-[130px]" />
       <div className="absolute bottom-0 right-1/4 w-[420px] h-[420px] rounded-full bg-[#00C8FF]/10 blur-[130px]" />
       {/* Vinheta escura profunda azulada para leitura impecável */}
       <div
@@ -121,6 +122,75 @@ export const DarkBlueBackground: React.FC<DarkBlueBackgroundProps> = ({
     </div>
   );
 };
+
+const SNOWFLAKES = [
+  { left: '4%', size: 'w-2 h-2', duration: '11s', delay: '0s', opacity: 'opacity-45' },
+  { left: '11%', size: 'w-1.5 h-1.5', duration: '14s', delay: '2s', opacity: 'opacity-35' },
+  { left: '18%', size: 'w-2.5 h-2.5', duration: '12s', delay: '4s', opacity: 'opacity-50' },
+  { left: '26%', size: 'w-1.5 h-1.5', duration: '16s', delay: '1s', opacity: 'opacity-30' },
+  { left: '34%', size: 'w-2 h-2', duration: '13s', delay: '5s', opacity: 'opacity-40' },
+  { left: '43%', size: 'w-1.5 h-1.5', duration: '15s', delay: '3s', opacity: 'opacity-35' },
+  { left: '52%', size: 'w-2.5 h-2.5', duration: '11.5s', delay: '0.5s', opacity: 'opacity-45' },
+  { left: '61%', size: 'w-1.5 h-1.5', duration: '14.5s', delay: '6s', opacity: 'opacity-30' },
+  { left: '69%', size: 'w-2 h-2', duration: '12.5s', delay: '2.5s', opacity: 'opacity-45' },
+  { left: '77%', size: 'w-1.5 h-1.5', duration: '15.5s', delay: '4.5s', opacity: 'opacity-35' },
+  { left: '85%', size: 'w-2.5 h-2.5', duration: '13.5s', delay: '1.5s', opacity: 'opacity-50' },
+  { left: '93%', size: 'w-2 h-2', duration: '12s', delay: '3.5s', opacity: 'opacity-40' }
+];
+
+export const ChristmasSnowOverlay: React.FC = () => (
+  <div className="fixed inset-0 z-[5] pointer-events-none overflow-hidden" aria-hidden="true">
+    {SNOWFLAKES.map((flake, idx) => (
+      <span
+        key={idx}
+        className={`absolute -top-4 rounded-full bg-white/80 shadow-[0_0_8px_rgba(0,212,255,0.75)] animate-snowfall ${flake.size} ${flake.opacity}`}
+        style={{
+          left: flake.left,
+          animationDuration: flake.duration,
+          animationDelay: flake.delay
+        }}
+      />
+    ))}
+  </div>
+);
+
+const LIGHT_COLORS = [
+  'bg-red-500 shadow-[0_0_8px_#ef4444]',
+  'bg-[#00D4FF] shadow-[0_0_8px_#00D4FF]',
+  'bg-amber-400 shadow-[0_0_8px_#fbbf24]',
+  'bg-emerald-400 shadow-[0_0_8px_#34d399]'
+];
+
+export const ChristmasLightsBanner: React.FC = () => (
+  <div className="relative bg-gradient-to-r from-red-950/70 via-[#081326] to-red-950/70 border-b border-red-500/30 py-1.5 px-4 text-center overflow-hidden">
+    <div className="max-w-7xl mx-auto flex items-center justify-center gap-3 text-[11px] sm:text-xs font-bold text-slate-100">
+      <div className="hidden sm:flex items-center gap-1.5" aria-hidden="true">
+        {LIGHT_COLORS.map((cls, i) => (
+          <span
+            key={i}
+            className={`w-2 h-2 rounded-full animate-pulse ${cls}`}
+            style={{ animationDelay: `${i * 0.25}s` }}
+          />
+        ))}
+      </div>
+      <span className="inline-flex items-center gap-1.5 text-amber-200">
+        <Snowflake className="w-3.5 h-3.5 text-[#00D4FF] shrink-0" />
+        Especial de Natal Do Faro • Deixe seu carro ou moto brilhando para as festas!
+      </span>
+      <div className="hidden sm:flex items-center gap-1.5" aria-hidden="true">
+        {LIGHT_COLORS.slice()
+          .reverse()
+          .map((cls, i) => (
+            <span
+              key={i}
+              className={`w-2 h-2 rounded-full animate-pulse ${cls}`}
+              style={{ animationDelay: `${i * 0.25}s` }}
+            />
+          ))}
+      </div>
+    </div>
+  </div>
+);
 
 interface SplashScreenProps {
   logoUrl: string;
@@ -167,6 +237,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
 
       {/* Glows suaves no fundo */}
       <div className="absolute w-[340px] h-[340px] sm:w-[500px] sm:h-[500px] rounded-full bg-[#0066FF]/20 blur-[120px] animate-pulse pointer-events-none" />
+      <div className="absolute w-[240px] h-[240px] sm:w-[360px] sm:h-[360px] rounded-full bg-red-600/15 blur-[100px] pointer-events-none" />
       <div className="absolute w-[240px] h-[240px] sm:w-[360px] sm:h-[360px] rounded-full bg-[#00D4FF]/15 blur-[95px] pointer-events-none" />
 
       {/* Gotas d'água flutuantes */}
@@ -182,14 +253,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
         <div className="relative flex items-center justify-center mb-5">
           <OfficialBrandImage
             src={logoUrl}
-            alt={`${nameFirst} ${nameHighlight}`}
-            className="relative w-64 h-60 sm:w-80 sm:h-72 flex items-center justify-center"
+            alt={`${nameFirst} ${nameHighlight} - Edição de Natal`}
+            className="relative w-64 h-60 sm:w-80 sm:h-72 flex items-center justify-center rounded-3xl overflow-hidden"
             imgClassName="w-full h-full object-contain drop-shadow-[0_18px_36px_rgba(0,0,0,0.9)]"
           />
         </div>
 
-        <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#060B14] border border-[#00D4FF]/40 text-[#00D4FF] text-xs font-extrabold uppercase tracking-widest mb-2">
-          <Droplets className="w-3.5 h-3.5 animate-bounce" />
+        <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#060B14] border border-red-500/45 text-amber-200 text-xs font-extrabold uppercase tracking-widest mb-2">
+          <Snowflake className="w-3.5 h-3.5 text-[#00D4FF] animate-spin" />
           {badgeText}
         </div>
 

@@ -29,7 +29,8 @@ import {
   Camera,
   MessageSquareQuote,
   HeartHandshake,
-  Lock
+  Lock,
+  Snowflake
 } from 'lucide-react';
 import { DEFAULT_SITE_CONFIG } from './config/siteConfig';
 import {
@@ -58,6 +59,8 @@ import {
   sanitizeImageSrc
 } from './utils/storage';
 import {
+  ChristmasLightsBanner,
+  ChristmasSnowOverlay,
   DarkBlueBackground,
   FALLBACK_LOGO_DATA_URI,
   FaroWolfBadge,
@@ -775,6 +778,7 @@ export default function App() {
         imageUrl={logoUrl}
         opacity={siteConfig.appearance.backgroundOpacity}
       />
+      <ChristmasSnowOverlay />
 
       {/* ==================== TELA DE ABERTURA ==================== */}
       {showSplash && (
@@ -811,6 +815,7 @@ export default function App() {
 
       {/* NAVBAR FIXA */}
       <header className="sticky top-0 z-40 bg-[#020408]/85 backdrop-blur-xl border-b border-blue-950/80 pt-[env(safe-area-inset-top)]">
+        <ChristmasLightsBanner />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-2">
           <button
             type="button"
@@ -991,11 +996,15 @@ export default function App() {
 
                   {/* Card Oficial */}
                   <div className="lg:col-span-5">
-                    <div className="relative bg-gradient-to-b from-[#0A1222]/90 to-[#04070E]/95 backdrop-blur-xl rounded-3xl p-6 sm:p-8 border border-blue-900/60 shadow-[0_0_55px_rgba(0,102,255,0.28)]">
-                      <div className="absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#00D4FF] to-transparent" />
+                    <div className="relative bg-gradient-to-b from-[#0A1222]/90 via-[#070E1B]/95 to-[#04070E]/95 backdrop-blur-xl rounded-3xl p-6 sm:p-8 border border-red-500/35 shadow-[0_0_55px_rgba(0,102,255,0.28)]">
+                      <div className="absolute inset-x-10 top-0 h-px bg-gradient-to-r from-red-500 via-[#00D4FF] to-red-500" />
 
                       <div className="flex flex-col items-center text-center">
-                        <FaroWolfBadge src={logoUrl} size="lg" />
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-500/15 border border-red-400/40 text-amber-200 text-[11px] font-extrabold uppercase tracking-wider mb-3">
+                          <Snowflake className="w-3.5 h-3.5 text-[#00D4FF]" />
+                          Edição Especial de Natal
+                        </span>
+                        <FaroWolfBadge src={logoUrl} size="xl" />
                         <h2 className="mt-4 text-2xl font-black tracking-wide uppercase text-white">
                           {siteConfig.business.nameFirst}{' '}
                           <span className="text-[#00D4FF]">{siteConfig.business.nameHighlight}</span>

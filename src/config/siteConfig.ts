@@ -13,7 +13,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
     nameFirst: 'Lava Jato',
     nameHighlight: 'Do Faro',
     subtitle: 'Studio Automotivo & Moto Detailing',
-    heroBadge: 'Estética Automotiva • Carros & Motos',
+    heroBadge: 'Especial de Natal • Carros & Motos',
     heroTitlePrefix: 'Brilho impecável e',
     heroTitleHighlight: 'cuidado de elite',
     heroTitleSuffix: 'para seu carro ou moto.',
