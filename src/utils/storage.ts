@@ -1,8 +1,8 @@
 import { CompletedServicePost, SiteConfig, WashOrder } from '../types';
 
-const CONFIG_STORAGE_KEY = 'faro_site_config_v5';
-const ORDERS_STORAGE_KEY = 'faro_orders_v4';
-const LOYALTY_STORAGE_KEY = 'faro_loyalty_v4';
+export const CONFIG_STORAGE_KEY = 'faro_site_config_v5';
+export const ORDERS_STORAGE_KEY = 'faro_orders_v4';
+export const LOYALTY_STORAGE_KEY = 'faro_loyalty_v4';
 
 /**
  * Garante que apenas URLs locais seguras ou Data URIs de imagem sejam aceitas.

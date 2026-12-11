@@ -35,6 +35,7 @@ import { DEFAULT_SITE_CONFIG } from './config/siteConfig';
 import {
   CompletedServicePost,
   NavTab,
+  PaymentStatus,
   ServiceCategory,
   SiteConfig,
   VehicleTypeId,
@@ -42,6 +43,9 @@ import {
 } from './types';
 import { buildPixPayload } from './utils/pix';
 import {
+  CONFIG_STORAGE_KEY,
+  LOYALTY_STORAGE_KEY,
+  ORDERS_STORAGE_KEY,
   clearStoredConfig,
   generateOrderCode,
   loadLoyaltyStamps,
@@ -62,6 +66,7 @@ import { SiteEditorPanel } from './components/SiteEditorPanel';
 import { CompletedServicesSection } from './components/CompletedServicesSection';
 import { PostServiceReviewForm } from './components/PostServiceReviewForm';
 import { AdminLockCard } from './components/AdminLockCard';
+import { AdminOrdersBoard } from './components/AdminOrdersBoard';
 import { loadAdminSession, saveAdminSession } from './utils/adminAuth';
 
 const WASH_STEPS = [
@@ -259,6 +264,21 @@ export default function App() {
   useEffect(() => {
     saveLoyaltyStamps(loyaltyStamps);
   }, [loyaltyStamps]);
+
+  // Sincronização em tempo real entre abas (ADM <-> Acompanhar do cliente)
+  useEffect(() => {
+    const handleStorageSync = (e: StorageEvent) => {
+      if (e.key === ORDERS_STORAGE_KEY) {
+        setOrders(loadStoredOrders([]));
+      } else if (e.key === CONFIG_STORAGE_KEY) {
+        setSiteConfig(loadStoredConfig(DEFAULT_SITE_CONFIG));
+      } else if (e.key === LOYALTY_STORAGE_KEY) {
+        setLoyaltyStamps((prev) => loadLoyaltyStamps(prev, siteConfig.business.loyaltyGoal));
+      }
+    };
+    window.addEventListener('storage', handleStorageSync);
+    return () => window.removeEventListener('storage', handleStorageSync);
+  }, [siteConfig.business.loyaltyGoal]);
 
   // Mantém serviceId sincronizado quando ADM cadastra o primeiro serviço
   useEffect(() => {
@@ -463,34 +483,85 @@ export default function App() {
     }
   };
 
-  const handleAdvanceWashStep = (orderCode: string) => {
+  const handleSetWashStep = (orderCode: string, targetStep: number) => {
+    if (!isAdminAuthenticated) return;
+    const currentOrder = orders.find((o) => o.code === orderCode);
+    if (!currentOrder) return;
+
+    const clampedStep = Math.min(5, Math.max(1, targetStep));
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
+    const shouldAwardLoyalty =
+      clampedStep === 5 && currentOrder.currentStep < 5 && !currentOrder.loyaltyAwarded;
+
     setOrders((prev) =>
       prev.map((order) => {
-        if (order.code === orderCode && order.currentStep < 5) {
-          const nextStep = order.currentStep + 1;
-          if (nextStep === 5) {
-            setLoyaltyStamps((s) => Math.min(siteConfig.business.loyaltyGoal, s + 1));
-            showToast(
-              `Serviço concluído! ${order.vehicleModel} está pronto para retirada e liberado para relato do cliente!`
-            );
+        if (order.code !== orderCode) return order;
+
+        const nextTimestamps: Record<number, string | null> = { ...order.timestamps };
+        for (let step = 1; step <= 5; step++) {
+          if (step <= clampedStep) {
+            nextTimestamps[step] = nextTimestamps[step] ?? timeStr;
           } else {
-            showToast(`Status atualizado: ${WASH_STEPS[nextStep - 1].title}`);
+            nextTimestamps[step] = null;
           }
-          return {
-            ...order,
-            currentStep: nextStep,
-            timestamps: {
-              ...order.timestamps,
-              [nextStep]: timeStr
-            }
-          };
         }
-        return order;
+        nextTimestamps[clampedStep] = timeStr;
+
+        return {
+          ...order,
+          currentStep: clampedStep,
+          timestamps: nextTimestamps,
+          loyaltyAwarded: order.loyaltyAwarded || shouldAwardLoyalty
+        };
       })
     );
+
+    if (shouldAwardLoyalty) {
+      setLoyaltyStamps((s) => Math.min(siteConfig.business.loyaltyGoal, s + 1));
+    }
+
+    if (clampedStep === 5) {
+      showToast(
+        `Serviço concluído! ${currentOrder.vehicleModel} está pronto para retirada e liberado para relato do cliente!`
+      );
+    } else {
+      showToast(
+        `${currentOrder.vehicleModel} atualizado para: ${WASH_STEPS[clampedStep - 1].title}`
+      );
+    }
+  };
+
+  const handleAdvanceWashStep = (orderCode: string) => {
+    const target = orders.find((o) => o.code === orderCode);
+    if (!target || target.currentStep >= 5) return;
+    handleSetWashStep(orderCode, target.currentStep + 1);
+  };
+
+  const handleUpdateOrderPayment = (orderCode: string, status: PaymentStatus) => {
+    if (!isAdminAuthenticated) return;
+    const methodLabel =
+      status === 'paid'
+        ? 'Confirmado pelo ADM'
+        : status === 'on_pickup'
+        ? 'Pagar na Retirada'
+        : 'Aguardando Pagamento';
+
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.code === orderCode
+          ? { ...o, paymentStatus: status, paymentMethod: methodLabel }
+          : o
+      )
+    );
+    showToast(`Pagamento do pedido ${orderCode} atualizado para: ${methodLabel}`);
+  };
+
+  const handleDeleteOrder = (orderCode: string) => {
+    if (!isAdminAuthenticated) return;
+    setOrders((prev) => prev.filter((o) => o.code !== orderCode));
+    showToast(`Agendamento ${orderCode} removido.`);
   };
 
   const handleConfirmPayment = (methodLabel: string) => {
@@ -2175,7 +2246,7 @@ export default function App() {
 
             {orders.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs text-slate-400 mr-1">Ordens registradas:</span>
+                <span className="text-xs text-slate-400 mr-1">Veículos em atendimento / agendados:</span>
                 {orders.map((o) => (
                   <button
                     type="button"
@@ -2190,7 +2261,8 @@ export default function App() {
                         : 'bg-[#060B14] border-blue-950 text-slate-400 hover:text-white'
                     }`}
                   >
-                    {o.code} • {o.plate}
+                    {o.category === 'moto' ? 'Moto' : 'Carro'} • {o.vehicleModel} ({o.plate}) •{' '}
+                    Etapa {o.currentStep}/5
                   </button>
                 ))}
               </div>
@@ -2540,93 +2612,23 @@ export default function App() {
                 </div>
               )}
 
-              {orders.length === 0 ? (
-                <div className="bg-[#060B14]/95 rounded-2xl p-8 border border-blue-950 text-center text-sm text-slate-400">
-                  Nenhum agendamento ou atendimento registrado ainda.
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {orders.map((order) => (
-                    <div
-                      key={order.code}
-                      className="bg-[#060B14]/95 rounded-2xl p-5 border border-blue-950 flex flex-col md:flex-row md:items-center justify-between gap-4"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono font-bold text-xs px-2.5 py-0.5 rounded bg-[#0066FF]/20 text-[#00D4FF] border border-[#0088FF]/40">
-                            {order.code}
-                          </span>
-                          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[#020408] border border-blue-900 text-slate-300">
-                            {order.category === 'moto' ? 'Moto' : 'Carro'}
-                          </span>
-                          <span className="font-bold text-white text-base">
-                            {order.vehicleModel} ({order.plate})
-                          </span>
-                          <span
-                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                              order.currentStep === 5
-                                ? 'bg-cyan-500/20 text-[#00D4FF]'
-                                : 'bg-blue-500/20 text-sky-300'
-                            }`}
-                          >
-                            {WASH_STEPS[order.currentStep - 1].title}
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-400">
-                          {order.serviceName} • Data: {order.date.split('-').reverse().join('/')} às{' '}
-                          {order.time} • Valor:{' '}
-                          <strong className="text-white">R$ {order.totalPrice},00</strong>
-                          {order.tipAmount && order.tipAmount > 0 ? (
-                            <span className="text-[#00D4FF] font-bold">
-                              {' '}
-                              • Gorjeta: R$ {order.tipAmount},00
-                            </span>
-                          ) : null}
-                        </p>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        {order.currentStep < 5 && (
-                          <button
-                            type="button"
-                            onClick={() => handleAdvanceWashStep(order.code)}
-                            className="px-3.5 py-2 rounded-xl bg-[#0066FF]/20 hover:bg-[#0066FF] border border-[#0088FF]/50 text-[#00D4FF] hover:text-white text-xs font-bold cursor-pointer"
-                          >
-                            Avançar Etapa
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setTrackedOrderCode(order.code);
-                            setTrackQuery(order.code);
-                            setActiveTab('acompanhar');
-                          }}
-                          className="px-4 py-2 rounded-xl bg-[#0A1324] hover:bg-blue-950 border border-blue-900/50 text-white text-xs font-bold cursor-pointer"
-                        >
-                          Acompanhar
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedOrderForPayment(order);
-                            setBookingStep(4);
-                            setActiveTab('agendar');
-                          }}
-                          className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                            order.paymentStatus === 'paid'
-                              ? 'bg-[#00D4FF]/15 text-[#00D4FF] border border-[#00D4FF]/40'
-                              : 'bg-[#0066FF] text-white'
-                          }`}
-                        >
-                          {order.paymentStatus === 'paid' ? 'Ver Recibo' : 'Pagar PIX'}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <AdminOrdersBoard
+                orders={orders}
+                washSteps={WASH_STEPS}
+                onSetWashStep={handleSetWashStep}
+                onUpdatePaymentStatus={handleUpdateOrderPayment}
+                onDeleteOrder={handleDeleteOrder}
+                onTrackOrder={(code) => {
+                  setTrackedOrderCode(code);
+                  setTrackQuery(code);
+                  setActiveTab('acompanhar');
+                }}
+                onOpenPayment={(order) => {
+                  setSelectedOrderForPayment(order);
+                  setBookingStep(4);
+                  setActiveTab('agendar');
+                }}
+              />
             </div>
             )}
           </section>

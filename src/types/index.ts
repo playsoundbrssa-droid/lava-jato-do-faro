@@ -125,6 +125,7 @@ export interface WashOrder {
   paymentMethod: string;
   reviewed?: boolean;
   tipAmount?: number;
+  loyaltyAwarded?: boolean;
 }
 
 export type NavTab =
