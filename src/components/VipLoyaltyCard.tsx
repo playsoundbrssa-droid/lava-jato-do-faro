@@ -49,23 +49,23 @@ export const VipLoyaltyCard: React.FC<VipLoyaltyCardProps> = ({
     : !hasPlateQuery && fallbackStamps >= loyaltyGoal;
 
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#0A1730]/95 via-[#060B14]/95 to-[#04070E]/95 p-6 sm:p-8 border border-[#0077FF]/50 shadow-[0_0_40px_rgba(0,102,255,0.22)]">
+    <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#220A0F]/95 via-[#0D0507]/95 to-[#090305]/95 p-6 sm:p-8 border border-red-500/50 shadow-[0_0_40px_rgba(220,38,38,0.22)]">
       <div className="grid lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-6 space-y-3">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#00D4FF]/15 border border-[#00D4FF]/30 text-[#00D4FF] text-xs font-bold uppercase">
-            <Trophy className="w-4 h-4" />
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-500/20 border border-red-400/40 text-amber-200 text-xs font-bold uppercase">
+            <Trophy className="w-4 h-4 text-amber-300" />
             {badgeLabel}
           </div>
 
           <h2 className="text-2xl sm:text-3xl font-black text-white flex flex-wrap items-center gap-2">
             {title}
-            <Snowflake className="w-5 h-5 text-[#00D4FF]" />
+            <Snowflake className="w-5 h-5 text-red-400" />
           </h2>
 
           <p className="text-sm text-slate-300">
             Complete <strong>{loyaltyGoal} lavagens</strong> no {businessNameFirst}{' '}
             {businessNameHighlight} e ganhe{' '}
-            <span className="text-[#00D4FF] font-bold">{loyaltyReward}!</span>
+            <span className="text-amber-300 font-bold">{loyaltyReward}!</span>
           </p>
 
           {/* Consulta rápida pela placa do veículo */}
@@ -81,20 +81,20 @@ export const VipLoyaltyCard: React.FC<VipLoyaltyCardProps> = ({
                 placeholder="Digite sua placa (ex: ABC-1D23)"
                 value={plateInput}
                 onChange={(e) => setPlateInput(e.target.value.toUpperCase())}
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-xs text-white font-mono uppercase"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-xs text-white font-mono uppercase"
               />
             </div>
           </div>
 
           {matchedCustomer && (
-            <div className="inline-flex flex-wrap items-center gap-2 px-3.5 py-2 rounded-xl bg-[#020408]/90 border border-[#0088FF]/40 text-xs">
+            <div className="inline-flex flex-wrap items-center gap-2 px-3.5 py-2 rounded-xl bg-[#040203]/90 border border-red-500/40 text-xs">
               <span className="text-slate-300">
                 Veículo:{' '}
                 <strong className="text-white">
                   {matchedCustomer.vehicleModel || matchedCustomer.plate}
                 </strong>
               </span>
-              <span className="font-mono text-[#00D4FF] font-bold">({matchedCustomer.plate})</span>
+              <span className="font-mono text-red-400 font-bold">({matchedCustomer.plate})</span>
               <span className="text-slate-400">
                 • Total: <strong className="text-white">{matchedCustomer.totalWashes}</strong>{' '}
                 lavagem(ns)
@@ -122,7 +122,7 @@ export const VipLoyaltyCard: React.FC<VipLoyaltyCardProps> = ({
               <button
                 type="button"
                 onClick={onBookNow}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] hover:brightness-110 transition cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-red-700 via-red-600 to-red-500 text-white hover:brightness-110 transition shadow-[0_0_20px_rgba(220,38,38,0.4)] cursor-pointer"
               >
                 <Calendar className="w-4 h-4" />
                 Agendar Lavagem Agora
@@ -132,7 +132,7 @@ export const VipLoyaltyCard: React.FC<VipLoyaltyCardProps> = ({
         </div>
 
         <div className="lg:col-span-6">
-          <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 bg-[#020408]/90 p-4 rounded-2xl border border-blue-950">
+          <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 bg-[#040203]/90 p-4 rounded-2xl border border-red-950">
             {Array.from({ length: loyaltyGoal }, (_, idx) => idx + 1).map((num) => {
               const earned = num <= activeStamps;
               const isGoal = num === loyaltyGoal;
@@ -142,9 +142,9 @@ export const VipLoyaltyCard: React.FC<VipLoyaltyCardProps> = ({
                   className={`aspect-square rounded-xl flex flex-col items-center justify-center border transition-all ${
                     earned
                       ? isGoal
-                        ? 'bg-gradient-to-b from-emerald-500 to-[#00D4FF] border-emerald-300 text-[#020408] shadow-[0_0_18px_rgba(16,185,129,0.4)]'
-                        : 'bg-gradient-to-b from-[#0066FF] to-[#0044AA] border-[#00D4FF] text-white shadow-[0_0_15px_rgba(0,212,255,0.35)]'
-                      : 'bg-[#060B14] border-blue-950 text-slate-600'
+                        ? 'bg-gradient-to-b from-emerald-500 to-amber-400 border-emerald-300 text-[#040203] shadow-[0_0_18px_rgba(16,185,129,0.4)]'
+                        : 'bg-gradient-to-b from-red-600 to-red-800 border-red-400 text-white shadow-[0_0_15px_rgba(220,38,38,0.35)]'
+                      : 'bg-[#0D0507] border-red-950 text-slate-600'
                   }`}
                 >
                   {isGoal ? (
@@ -166,7 +166,7 @@ export const VipLoyaltyCard: React.FC<VipLoyaltyCardProps> = ({
             <button
               type="button"
               onClick={onRedeemFallback}
-              className="w-full mt-3 py-2.5 rounded-xl font-extrabold text-xs bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] cursor-pointer"
+              className="w-full mt-3 py-2.5 rounded-xl font-extrabold text-xs bg-gradient-to-r from-emerald-500 to-amber-400 text-[#040203] cursor-pointer"
             >
               Resgatar Lavagem Grátis Agora
             </button>

@@ -35,7 +35,8 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
     logoPath: './logo-lava-jato-do-faro.png',
     backgroundOpacity: 0.28,
     showSplashOnLoad: true,
-    splashDurationMs: 2600
+    splashDurationMs: 2600,
+    theme: 'natal-vermelho'
   },
   vehicleTypes: [
     // Categoria: Carro

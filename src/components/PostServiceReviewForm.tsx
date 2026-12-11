@@ -117,11 +117,11 @@ export const PostServiceReviewForm: React.FC<PostServiceReviewFormProps> = ({
   return (
     <form
       onSubmit={handleSubmit}
-      className="bg-[#060B14]/95 backdrop-blur-xl rounded-3xl p-6 sm:p-8 border border-[#00D4FF]/50 shadow-[0_0_40px_rgba(0,119,255,0.2)] space-y-6"
+      className="bg-[#0D0507]/95 backdrop-blur-xl rounded-3xl p-6 sm:p-8 border border-red-500/50 shadow-[0_0_40px_rgba(220,38,38,0.2)] space-y-6"
     >
-      <div className="pb-4 border-b border-blue-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="pb-4 border-b border-red-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#00D4FF]">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-red-400">
             <CheckCircle2 className="w-4 h-4" />
             Serviço Concluído • Relato do Cliente
           </span>
@@ -129,7 +129,7 @@ export const PostServiceReviewForm: React.FC<PostServiceReviewFormProps> = ({
             Como ficou seu veículo? Deixe seu relato!
           </h3>
           <p className="text-xs text-slate-400 mt-1">
-            Pedido <span className="font-mono text-[#00D4FF]">{order.code}</span> •{' '}
+            Pedido <span className="font-mono text-red-400">{order.code}</span> •{' '}
             <strong className="text-slate-200">{order.vehicleModel}</strong> ({order.serviceName})
           </p>
         </div>
@@ -141,7 +141,7 @@ export const PostServiceReviewForm: React.FC<PostServiceReviewFormProps> = ({
           <label className="block text-xs font-bold uppercase tracking-wider text-slate-300">
             Foto do Resultado (Opcional)
           </label>
-          <div className="relative rounded-2xl overflow-hidden bg-[#020408] border-2 border-dashed border-blue-900/70 aspect-[16/10] flex flex-col items-center justify-center text-center p-4">
+          <div className="relative rounded-2xl overflow-hidden bg-[#040203] border-2 border-dashed border-red-900/70 aspect-[16/10] flex flex-col items-center justify-center text-center p-4">
             {imagePreview ? (
               <>
                 <img
@@ -152,14 +152,14 @@ export const PostServiceReviewForm: React.FC<PostServiceReviewFormProps> = ({
                 <button
                   type="button"
                   onClick={() => setImagePreview('')}
-                  className="relative z-10 px-3 py-1.5 rounded-lg bg-[#020408]/90 border border-blue-800 text-xs font-bold text-white hover:bg-blue-950 cursor-pointer"
+                  className="relative z-10 px-3 py-1.5 rounded-lg bg-[#040203]/90 border border-red-800 text-xs font-bold text-white hover:bg-red-950 cursor-pointer"
                 >
                   Trocar Foto
                 </button>
               </>
             ) : (
               <label className="cursor-pointer flex flex-col items-center gap-2 text-slate-400 hover:text-white transition">
-                <Camera className="w-7 h-7 text-[#00D4FF]" />
+                <Camera className="w-7 h-7 text-red-400" />
                 <span className="text-xs font-bold text-white flex items-center gap-1.5">
                   <Upload className="w-3.5 h-3.5" />
                   {isProcessingImage ? 'Otimizando foto...' : 'Enviar foto do carro ou moto'}
@@ -182,7 +182,7 @@ export const PostServiceReviewForm: React.FC<PostServiceReviewFormProps> = ({
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
               Sua Nota *
             </label>
-            <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#020408] border border-blue-950">
+            <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#040203] border border-red-950">
               {[1, 2, 3, 4, 5].map((star) => (
                 <button
                   type="button"
@@ -193,12 +193,12 @@ export const PostServiceReviewForm: React.FC<PostServiceReviewFormProps> = ({
                 >
                   <Star
                     className={`w-6 h-6 ${
-                      star <= rating ? 'text-[#00D4FF] fill-[#00D4FF]' : 'text-slate-700'
+                      star <= rating ? 'text-amber-400 fill-amber-400' : 'text-slate-700'
                     }`}
                   />
                 </button>
               ))}
-              <span className="ml-2 text-xs font-bold text-[#00D4FF]">{rating}/5</span>
+              <span className="ml-2 text-xs font-bold text-amber-300">{rating}/5</span>
             </div>
           </div>
 
@@ -211,17 +211,17 @@ export const PostServiceReviewForm: React.FC<PostServiceReviewFormProps> = ({
               placeholder="Conte como foi o atendimento e o resultado da lavagem..."
               value={testimonial}
               onChange={(e) => setTestimonial(e.target.value)}
-              className="w-full px-4 py-3 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-sm text-white resize-y"
+              className="w-full px-4 py-3 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-sm text-white resize-y"
             />
           </div>
         </div>
       </div>
 
       {/* Opção de Gorjeta no Final da Avaliação */}
-      <div className="p-5 rounded-2xl bg-[#020408]/95 border border-[#0088FF]/40 space-y-4">
+      <div className="p-5 rounded-2xl bg-[#040203]/95 border border-red-500/40 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <HeartHandshake className="w-5 h-5 text-[#00D4FF]" />
+            <HeartHandshake className="w-5 h-5 text-red-400" />
             <div>
               <h4 className="text-sm font-extrabold text-white">
                 Gorjeta para a Equipe (Opcional)
@@ -232,7 +232,7 @@ export const PostServiceReviewForm: React.FC<PostServiceReviewFormProps> = ({
             </div>
           </div>
           {tipAmount > 0 && (
-            <span className="px-3 py-1 rounded-full bg-[#00D4FF]/15 border border-[#00D4FF]/40 text-xs font-black text-[#00D4FF] self-start sm:self-auto">
+            <span className="px-3 py-1 rounded-full bg-red-500/15 border border-red-400/40 text-xs font-black text-red-300 self-start sm:self-auto">
               Gorjeta: R$ {tipAmount},00
             </span>
           )}
@@ -251,8 +251,8 @@ export const PostServiceReviewForm: React.FC<PostServiceReviewFormProps> = ({
                 }}
                 className={`px-4 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
                   active
-                    ? 'bg-gradient-to-r from-[#0066FF] to-[#0088FF] border-[#00D4FF] text-white'
-                    : 'bg-[#060B14] border-blue-950 text-slate-300 hover:border-blue-800'
+                    ? 'bg-gradient-to-r from-red-700 to-red-500 border-red-400 text-white'
+                    : 'bg-[#0D0507] border-red-950 text-slate-300 hover:border-red-800'
                 }`}
               >
                 {val === 0 ? 'Sem gorjeta' : `R$ ${val}`}
@@ -265,16 +265,16 @@ export const PostServiceReviewForm: React.FC<PostServiceReviewFormProps> = ({
             onClick={() => setSelectedTipMode('custom')}
             className={`px-4 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
               selectedTipMode === 'custom'
-                ? 'bg-gradient-to-r from-[#0066FF] to-[#0088FF] border-[#00D4FF] text-white'
-                : 'bg-[#060B14] border-blue-950 text-slate-300 hover:border-blue-800'
+                ? 'bg-gradient-to-r from-red-700 to-red-500 border-red-400 text-white'
+                : 'bg-[#0D0507] border-red-950 text-slate-300 hover:border-red-800'
             }`}
           >
             Outro valor
           </button>
 
           {selectedTipMode === 'custom' && (
-            <div className="flex items-center gap-1.5 bg-[#060B14] border border-[#00D4FF]/60 rounded-xl px-3 py-1.5">
-              <span className="text-xs font-bold text-[#00D4FF]">R$</span>
+            <div className="flex items-center gap-1.5 bg-[#0D0507] border border-red-400/60 rounded-xl px-3 py-1.5">
+              <span className="text-xs font-bold text-red-400">R$</span>
               <input
                 type="number"
                 min={1}
@@ -288,14 +288,14 @@ export const PostServiceReviewForm: React.FC<PostServiceReviewFormProps> = ({
         </div>
 
         {tipAmount > 0 && (
-          <div className="pt-3 border-t border-blue-950">
+          <div className="pt-3 border-t border-red-950">
             {tipPixPayload ? (
               <div className="space-y-2">
                 <p className="text-xs text-slate-300 flex items-center gap-1.5">
-                  <QrCode className="w-4 h-4 text-[#00D4FF]" />
+                  <QrCode className="w-4 h-4 text-red-400" />
                   PIX Copia e Cola da Gorjeta (Chave: <strong>{business.pixKey}</strong>):
                 </p>
-                <div className="flex items-center gap-2 bg-[#060B14] p-2 rounded-xl border border-blue-950">
+                <div className="flex items-center gap-2 bg-[#0D0507] p-2 rounded-xl border border-red-950">
                   <input
                     type="text"
                     readOnly
@@ -305,7 +305,7 @@ export const PostServiceReviewForm: React.FC<PostServiceReviewFormProps> = ({
                   <button
                     type="button"
                     onClick={handleCopyTipPix}
-                    className="px-3 py-1.5 rounded-lg bg-[#0066FF] hover:bg-[#0088FF] text-white text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
                   >
                     {copiedTipPix ? (
                       <>
@@ -321,7 +321,7 @@ export const PostServiceReviewForm: React.FC<PostServiceReviewFormProps> = ({
               </div>
             ) : (
               <p className="text-xs text-slate-400">
-                Sua gorjeta de <strong className="text-[#00D4FF]">R$ {tipAmount},00</strong> será registrada na avaliação e poderá ser entregue diretamente à equipe na retirada.
+                Sua gorjeta de <strong className="text-red-400">R$ {tipAmount},00</strong> será registrada na avaliação e poderá ser entregue diretamente à equipe na retirada.
               </p>
             )}
           </div>
@@ -332,7 +332,7 @@ export const PostServiceReviewForm: React.FC<PostServiceReviewFormProps> = ({
         <button
           type="submit"
           disabled={isProcessingImage}
-          className="px-7 py-3.5 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] hover:brightness-110 transition shadow-[0_0_25px_rgba(0,212,255,0.4)] cursor-pointer"
+          className="px-7 py-3.5 rounded-xl font-extrabold text-sm bg-gradient-to-r from-red-700 via-red-600 to-red-500 text-white hover:brightness-110 transition shadow-[0_0_25px_rgba(220,38,38,0.45)] cursor-pointer"
         >
           {tipAmount > 0
             ? `Enviar Avaliação + Gorjeta (R$ ${tipAmount})`

@@ -9,9 +9,12 @@ import {
   Trash2,
   Car,
   Bike,
-  Clock
+  Clock,
+  Palette,
+  Snowflake,
+  Zap
 } from 'lucide-react';
-import { ServiceCategory, ServiceItem, SiteConfig } from '../types';
+import { ServiceCategory, ServiceItem, SiteConfig, SiteThemeId } from '../types';
 
 interface SiteEditorPanelProps {
   config: SiteConfig;
@@ -164,11 +167,11 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
   return (
     <form
       onSubmit={handleSave}
-      className="bg-[#060B14]/95 backdrop-blur-xl rounded-3xl p-6 sm:p-8 border border-blue-900/60 shadow-[0_0_40px_rgba(0,102,255,0.16)] space-y-8"
+      className="bg-[#0D0507]/95 backdrop-blur-xl rounded-3xl p-6 sm:p-8 border border-red-900/60 shadow-[0_0_40px_rgba(220,38,38,0.16)] space-y-8"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-blue-950">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-red-950">
         <div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#00D4FF]">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-red-400">
             <Sliders className="w-4 h-4" />
             Painel ADM • Cadastro & Edição
           </span>
@@ -184,17 +187,17 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
           <button
             type="button"
             onClick={handleExportJson}
-            className="px-3.5 py-2 rounded-xl bg-[#0A1220] hover:bg-blue-950/80 border border-blue-900/60 text-xs font-bold text-slate-200 flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 rounded-xl bg-[#1A080C] hover:bg-red-950/80 border border-red-900/60 text-xs font-bold text-slate-200 flex items-center gap-1.5 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-[#00D4FF]" />
+            <Download className="w-3.5 h-3.5 text-red-400" />
             Exportar JSON
           </button>
           <button
             type="button"
             onClick={onReset}
-            className="px-3.5 py-2 rounded-xl bg-[#0A1220] hover:bg-blue-950/80 border border-blue-900/60 text-xs font-bold text-slate-300 flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 rounded-xl bg-[#1A080C] hover:bg-red-950/80 border border-red-900/60 text-xs font-bold text-slate-300 flex items-center gap-1.5 cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5 text-sky-400" />
+            <RotateCcw className="w-3.5 h-3.5 text-amber-300" />
             Limpar Tudo
           </button>
         </div>
@@ -202,7 +205,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
 
       {/* 1. Dados da Empresa */}
       <div className="space-y-4">
-        <h4 className="text-sm font-extrabold uppercase tracking-wider text-[#00D4FF]">
+        <h4 className="text-sm font-extrabold uppercase tracking-wider text-red-400">
           1. Identidade, Endereço, Contato & PIX
         </h4>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -212,7 +215,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
               type="text"
               value={draft.business.nameFirst}
               onChange={(e) => updateBusiness('nameFirst', e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-sm text-white"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-sm text-white"
             />
           </div>
           <div>
@@ -221,7 +224,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
               type="text"
               value={draft.business.nameHighlight}
               onChange={(e) => updateBusiness('nameHighlight', e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-sm text-white"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-sm text-white"
             />
           </div>
           <div>
@@ -231,7 +234,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
               placeholder="Ex: Seg a Sáb: 08h às 18h"
               value={draft.business.hours}
               onChange={(e) => updateBusiness('hours', e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-sm text-white"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-sm text-white"
             />
           </div>
           <div className="sm:col-span-2">
@@ -241,7 +244,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
               placeholder="Rua, número, bairro e cidade"
               value={draft.business.address}
               onChange={(e) => updateBusiness('address', e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-sm text-white"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-sm text-white"
             />
           </div>
           <div>
@@ -251,7 +254,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
               placeholder="(00) 00000-0000"
               value={draft.business.phoneDisplay}
               onChange={(e) => updateBusiness('phoneDisplay', e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-sm text-white"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-sm text-white"
             />
           </div>
           <div>
@@ -265,7 +268,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
                 updateBusiness('whatsappDigits', e.target.value.replace(/\D/g, ''))
               }
               placeholder="5500900000000"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-sm text-white font-mono"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-sm text-white font-mono"
             />
           </div>
           <div>
@@ -275,7 +278,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
               placeholder="CPF, CNPJ, E-mail ou Chave Aleatória"
               value={draft.business.pixKey}
               onChange={(e) => updateBusiness('pixKey', e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-sm text-white"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-sm text-white"
             />
           </div>
           <div>
@@ -285,7 +288,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
               placeholder="Sua cidade"
               value={draft.business.pixCity}
               onChange={(e) => updateBusiness('pixCity', e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-sm text-white"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-sm text-white"
             />
           </div>
           <div>
@@ -295,7 +298,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
               placeholder="4.9"
               value={draft.business.ratingScore}
               onChange={(e) => updateBusiness('ratingScore', e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-sm text-white"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-sm text-white"
             />
           </div>
           <div>
@@ -305,7 +308,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
               placeholder="+1.500"
               value={draft.business.carsServed}
               onChange={(e) => updateBusiness('carsServed', e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#020408] border border-blue-900/60 focus:border-[#00D4FF] focus:outline-none text-sm text-white"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#040203] border border-red-900/60 focus:border-red-400 focus:outline-none text-sm text-white"
             />
           </div>
         </div>
@@ -313,11 +316,11 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
 
       {/* 2. Cadastro de Serviços (Carros & Motos) */}
       <div className="space-y-4">
-        <h4 className="text-sm font-extrabold uppercase tracking-wider text-[#00D4FF]">
+        <h4 className="text-sm font-extrabold uppercase tracking-wider text-red-400">
           2. Cadastrar Serviços (Carros & Motos)
         </h4>
 
-        <div className="p-4 sm:p-5 rounded-2xl bg-[#020408]/95 border border-[#0088FF]/40 space-y-4">
+        <div className="p-4 sm:p-5 rounded-2xl bg-[#040203]/95 border border-red-500/40 space-y-4">
           <div className="grid sm:grid-cols-4 gap-3">
             <div>
               <label className="block text-[11px] font-bold text-slate-400 mb-1">Categoria</label>
@@ -327,8 +330,8 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
                   onClick={() => setNewSvcCategory('carro')}
                   className={`py-2 px-2 rounded-lg border text-xs font-bold flex items-center justify-center gap-1 cursor-pointer ${
                     newSvcCategory === 'carro'
-                      ? 'bg-[#0A1730] border-[#00D4FF] text-white'
-                      : 'bg-[#060B14] border-blue-950 text-slate-400'
+                      ? 'bg-[#220A0F] border-red-400 text-white'
+                      : 'bg-[#0D0507] border-red-950 text-slate-400'
                   }`}
                 >
                   <Car className="w-3.5 h-3.5" />
@@ -339,8 +342,8 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
                   onClick={() => setNewSvcCategory('moto')}
                   className={`py-2 px-2 rounded-lg border text-xs font-bold flex items-center justify-center gap-1 cursor-pointer ${
                     newSvcCategory === 'moto'
-                      ? 'bg-[#0A1730] border-[#00D4FF] text-white'
-                      : 'bg-[#060B14] border-blue-950 text-slate-400'
+                      ? 'bg-[#220A0F] border-red-400 text-white'
+                      : 'bg-[#0D0507] border-red-950 text-slate-400'
                   }`}
                 >
                   <Bike className="w-3.5 h-3.5" />
@@ -362,7 +365,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
                 }
                 value={newSvcName}
                 onChange={(e) => setNewSvcName(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-[#060B14] border border-blue-900/50 text-xs text-white"
+                className="w-full px-3 py-2 rounded-lg bg-[#0D0507] border border-red-900/50 text-xs text-white"
               />
             </div>
 
@@ -376,7 +379,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
                   min={1}
                   value={newSvcPrice}
                   onChange={(e) => setNewSvcPrice(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[#060B14] border border-blue-900/50 text-xs text-[#00D4FF] font-bold"
+                  className="w-full px-3 py-2 rounded-lg bg-[#0D0507] border border-red-900/50 text-xs text-amber-300 font-bold"
                 />
               </div>
               <div>
@@ -386,7 +389,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
                   placeholder="45 min"
                   value={newSvcDuration}
                   onChange={(e) => setNewSvcDuration(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[#060B14] border border-blue-900/50 text-xs text-white"
+                  className="w-full px-3 py-2 rounded-lg bg-[#0D0507] border border-red-900/50 text-xs text-white"
                 />
               </div>
             </div>
@@ -400,7 +403,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
                 placeholder="Breve descrição do que está incluso"
                 value={newSvcDesc}
                 onChange={(e) => setNewSvcDesc(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-[#060B14] border border-blue-900/50 text-xs text-white"
+                className="w-full px-3 py-2 rounded-lg bg-[#0D0507] border border-red-900/50 text-xs text-white"
               />
             </div>
             <div>
@@ -412,7 +415,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
                 placeholder={'Pré-lavagem Snow Foam\nAspiração completa'}
                 value={newSvcFeatures}
                 onChange={(e) => setNewSvcFeatures(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-[#060B14] border border-blue-900/50 text-xs text-white"
+                className="w-full px-3 py-2 rounded-lg bg-[#0D0507] border border-red-900/50 text-xs text-white"
               />
             </div>
           </div>
@@ -423,14 +426,14 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
                 type="checkbox"
                 checked={newSvcPopular}
                 onChange={(e) => setNewSvcPopular(e.target.checked)}
-                className="accent-[#0088FF]"
+                className="accent-red-500"
               />
               Marcar como "Mais Pedido"
             </label>
             <button
               type="button"
               onClick={handleAddService}
-              className="px-4 py-2 rounded-xl bg-[#0066FF] hover:bg-[#0088FF] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               Adicionar Serviço
@@ -443,10 +446,10 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
             {draft.services.map((service, idx) => (
               <div
                 key={service.id}
-                className="p-4 rounded-2xl bg-[#020408]/90 border border-blue-950 space-y-3"
+                className="p-4 rounded-2xl bg-[#040203]/90 border border-red-950 space-y-3"
               >
                 <div className="flex items-center justify-between">
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-[#0066FF]/20 text-[#00D4FF] border border-[#0088FF]/40">
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-red-600/20 text-red-300 border border-red-500/40">
                     {service.category === 'moto' ? 'Categoria: Moto' : 'Categoria: Carro'}
                   </span>
                   <button
@@ -467,7 +470,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
                       type="text"
                       value={service.name}
                       onChange={(e) => updateService(idx, 'name', e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg bg-[#060B14] border border-blue-900/50 text-xs text-white"
+                      className="w-full px-3 py-2 rounded-lg bg-[#0D0507] border border-red-900/50 text-xs text-white"
                     />
                   </div>
                   <div>
@@ -486,7 +489,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
                           updateService(idx, 'basePrice', 1);
                         }
                       }}
-                      className="w-full px-3 py-2 rounded-lg bg-[#060B14] border border-blue-900/50 text-xs text-[#00D4FF] font-bold"
+                      className="w-full px-3 py-2 rounded-lg bg-[#0D0507] border border-red-900/50 text-xs text-amber-300 font-bold"
                     />
                   </div>
                 </div>
@@ -499,7 +502,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
                       type="text"
                       value={service.description}
                       onChange={(e) => updateService(idx, 'description', e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg bg-[#060B14] border border-blue-900/50 text-xs text-slate-200"
+                      className="w-full px-3 py-2 rounded-lg bg-[#0D0507] border border-red-900/50 text-xs text-slate-200"
                     />
                   </div>
                   <div>
@@ -510,7 +513,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
                       type="text"
                       value={service.duration}
                       onChange={(e) => updateService(idx, 'duration', e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg bg-[#060B14] border border-blue-900/50 text-xs text-slate-200"
+                      className="w-full px-3 py-2 rounded-lg bg-[#0D0507] border border-red-900/50 text-xs text-slate-200"
                     />
                   </div>
                 </div>
@@ -522,7 +525,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
 
       {/* 3. Horários de Atendimento */}
       <div className="space-y-3">
-        <h4 className="text-sm font-extrabold uppercase tracking-wider text-[#00D4FF]">
+        <h4 className="text-sm font-extrabold uppercase tracking-wider text-red-400">
           3. Horários Disponíveis na Agenda
         </h4>
         <div className="flex flex-wrap gap-2">
@@ -531,16 +534,16 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
               key={slot.time}
               className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold ${
                 slot.busy
-                  ? 'bg-[#020408] border-blue-950 text-slate-500'
-                  : 'bg-[#0A1730] border-[#0088FF]/60 text-white'
+                  ? 'bg-[#040203] border-red-950 text-slate-500'
+                  : 'bg-[#220A0F] border-red-500/60 text-white'
               }`}
             >
-              <Clock className="w-3.5 h-3.5 text-[#00D4FF]" />
+              <Clock className="w-3.5 h-3.5 text-red-400" />
               <span>{slot.time}</span>
               <button
                 type="button"
                 onClick={() => handleToggleSlotBusy(idx)}
-                className="text-[10px] px-2 py-0.5 rounded bg-[#020408] text-[#00D4FF] cursor-pointer"
+                className="text-[10px] px-2 py-0.5 rounded bg-[#040203] text-red-300 cursor-pointer"
               >
                 {slot.busy ? 'Ocupado' : 'Livre'}
               </button>
@@ -561,28 +564,85 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
             placeholder="Novo horário (ex: 17:30)"
             value={newSlotTime}
             onChange={(e) => setNewSlotTime(e.target.value)}
-            className="flex-1 px-3 py-2 rounded-xl bg-[#020408] border border-blue-900/60 text-xs text-white"
+            className="flex-1 px-3 py-2 rounded-xl bg-[#040203] border border-red-900/60 text-xs text-white"
           />
           <button
             type="button"
             onClick={handleAddTimeSlot}
-            className="px-3 py-2 rounded-xl bg-[#0A1324] hover:bg-[#0066FF] border border-blue-900/60 text-xs font-bold text-white cursor-pointer"
+            className="px-3 py-2 rounded-xl bg-[#1A080C] hover:bg-red-600 border border-red-900/60 text-xs font-bold text-white cursor-pointer"
           >
             + Horário
           </button>
         </div>
       </div>
 
-      {/* 4. Fundo & Tela de Abertura */}
+      {/* 4. Fundo, Tema & Tela de Abertura */}
       <div className="space-y-4">
-        <h4 className="text-sm font-extrabold uppercase tracking-wider text-[#00D4FF]">
-          4. Fundo & Tela de Abertura
+        <h4 className="text-sm font-extrabold uppercase tracking-wider text-red-400">
+          4. Tema do Site, Fundo & Tela de Abertura
         </h4>
-        <div className="grid sm:grid-cols-2 gap-4 items-center bg-[#020408]/80 p-4 rounded-2xl border border-blue-950">
+
+        <div className="bg-[#040203]/80 p-4 rounded-2xl border border-red-950 space-y-3">
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-300">
+            <Palette className="w-4 h-4 text-red-400" />
+            <span>Tema Visual do Site</span>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            {(
+              [
+                {
+                  id: 'natal-vermelho' as SiteThemeId,
+                  label: 'Natal Vermelho & Dourado',
+                  desc: 'Cores natalinas em vermelho, dourado e neve (Padrão)',
+                  icon: Snowflake
+                },
+                {
+                  id: 'azul-eletrico' as SiteThemeId,
+                  label: 'Azul Elétrico Original',
+                  desc: 'Visual clássico azul cobalto e ciano neon',
+                  icon: Zap
+                }
+              ] as const
+            ).map((option) => {
+              const Icon = option.icon;
+              const selected = (draft.appearance.theme ?? 'natal-vermelho') === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => {
+                    const updated: SiteConfig = {
+                      ...draft,
+                      appearance: {
+                        ...draft.appearance,
+                        theme: option.id
+                      }
+                    };
+                    setDraft(updated);
+                    onSave(updated);
+                  }}
+                  className={`p-3.5 rounded-xl border text-left transition cursor-pointer flex items-start gap-3 ${
+                    selected
+                      ? 'bg-[#220A0F] border-red-400 text-white shadow-[0_0_18px_rgba(220,38,38,0.25)]'
+                      : 'bg-[#0D0507] border-red-950 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${selected ? 'text-red-400' : 'text-slate-500'}`} />
+                  <div>
+                    <p className="text-xs font-extrabold text-white">{option.label}</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">{option.desc}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="grid sm:grid-cols-2 gap-4 items-center bg-[#040203]/80 p-4 rounded-2xl border border-red-950">
           <div>
             <div className="flex items-center justify-between text-xs font-bold text-slate-300 mb-2">
               <span>Visibilidade da Imagem de Fundo</span>
-              <span className="text-[#00D4FF] font-mono">
+              <span className="text-red-400 font-mono">
                 {Math.round(draft.appearance.backgroundOpacity * 100)}%
               </span>
             </div>
@@ -601,7 +661,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
                   }
                 }))
               }
-              className="w-full accent-[#0088FF]"
+              className="w-full accent-red-500"
             />
           </div>
 
@@ -618,16 +678,16 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
                   }
                 }))
               }
-              className="w-4 h-4 accent-[#0088FF]"
+              className="w-4 h-4 accent-red-500"
             />
             Exibir tela de abertura animada ao carregar o site
           </label>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-blue-950">
+      <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-red-950">
         {savedNotice ? (
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#00D4FF]">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-red-400">
             <CheckCircle2 className="w-4 h-4" />
             Alterações salvas e aplicadas ao site!
           </span>
@@ -639,7 +699,7 @@ export const SiteEditorPanel: React.FC<SiteEditorPanelProps> = ({
 
         <button
           type="submit"
-          className="px-6 py-3 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#0066FF] to-[#00D4FF] text-[#020408] hover:brightness-110 transition shadow-[0_0_25px_rgba(0,180,255,0.4)] flex items-center gap-2 cursor-pointer"
+          className="px-6 py-3 rounded-xl font-extrabold text-sm bg-gradient-to-r from-red-700 via-red-600 to-red-500 text-white hover:brightness-110 transition shadow-[0_0_25px_rgba(220,38,38,0.45)] flex items-center gap-2 cursor-pointer"
         >
           <Save className="w-4 h-4" />
           Salvar Alterações do Site

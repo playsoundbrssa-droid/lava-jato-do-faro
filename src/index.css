@@ -3,12 +3,12 @@
 @layer base {
   html {
     color-scheme: dark;
-    background-color: #020408;
+    background-color: #040203;
     -webkit-text-size-adjust: 100%;
   }
 
   body {
-    background-color: #020408;
+    background-color: #040203;
     color: #f1f5f9;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: contain;
@@ -52,4 +52,46 @@
   animation-timing-function: linear;
   animation-iteration-count: infinite;
   will-change: transform, opacity;
+}
+
+/* Tema opcional Azul Elétrico selecionável no Painel ADM (padrão: Natal Vermelho) */
+html[data-site-theme='azul-eletrico'],
+html[data-site-theme='azul-eletrico'] body {
+  background-color: #020408;
+}
+
+html[data-site-theme='azul-eletrico'] {
+  --color-red-200: #bae6fd;
+  --color-red-300: #7dd3fc;
+  --color-red-400: #00d4ff;
+  --color-red-500: #0088ff;
+  --color-red-600: #0066ff;
+  --color-red-700: #0055ff;
+  --color-red-800: #0044aa;
+  --color-red-900: #1e3a8a;
+  --color-red-950: #172554;
+}
+
+html[data-site-theme='azul-eletrico'] [class*='bg-[#040203]'] {
+  background-color: rgba(2, 4, 8, 0.94);
+}
+
+html[data-site-theme='azul-eletrico'] [class*='bg-[#0D0507]'] {
+  background-color: rgba(6, 11, 20, 0.95);
+}
+
+html[data-site-theme='azul-eletrico'] [class*='bg-[#1A080C]'] {
+  background-color: #0a1324;
+}
+
+html[data-site-theme='azul-eletrico'] [class*='bg-[#220A0F]'] {
+  background-color: #0a1730;
+}
+
+html[data-site-theme='azul-eletrico'] [class*='bg-[#090305]'] {
+  background-color: rgba(3, 6, 12, 0.85);
+}
+
+html[data-site-theme='azul-eletrico'] [class*='text-[#040203]'] {
+  color: #020408;
 }

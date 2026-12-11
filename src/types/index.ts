@@ -86,11 +86,14 @@ export interface BusinessInfo {
   loyaltyReward: string;
 }
 
+export type SiteThemeId = 'natal-vermelho' | 'azul-eletrico';
+
 export interface AppearanceConfig {
   logoPath: string;
   backgroundOpacity: number;
   showSplashOnLoad: boolean;
   splashDurationMs: number;
+  theme?: SiteThemeId;
 }
 
 export interface SiteConfig {
@@ -111,6 +114,7 @@ export interface WashOrder {
   category: ServiceCategory;
   customerName: string;
   customerPhone: string;
+  customerCpf?: string;
   vehicleType: VehicleTypeId;
   vehicleModel: string;
   plate: string;
@@ -131,6 +135,7 @@ export interface WashOrder {
 export interface CustomerRecord {
   id: string;
   name: string;
+  cpf: string;
   plate: string;
   phone: string;
   category: ServiceCategory;
