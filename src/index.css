@@ -3,12 +3,12 @@
 @layer base {
   html {
     color-scheme: dark;
-    background-color: #020408;
+    background-color: #040203;
     -webkit-text-size-adjust: 100%;
   }
 
   body {
-    background-color: #020408;
+    background-color: #040203;
     color: #f1f5f9;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: contain;

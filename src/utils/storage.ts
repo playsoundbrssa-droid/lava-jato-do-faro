@@ -226,6 +226,14 @@ export function normalizePlate(plate: string): string {
   return plate.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 }
 
+export function formatCpf(value: string): string {
+  const digits = value.replace(/\D/g, '').slice(0, 11);
+  if (digits.length <= 3) return digits;
+  if (digits.length <= 6) return `${digits.slice(0, 3)}.${digits.slice(3)}`;
+  if (digits.length <= 9) return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6)}`;
+  return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
+}
+
 export function loadStoredCustomers(fallback: CustomerRecord[] = []): CustomerRecord[] {
   try {
     const raw = window.localStorage.getItem(CUSTOMERS_STORAGE_KEY);
@@ -243,6 +251,7 @@ export function loadStoredCustomers(fallback: CustomerRecord[] = []): CustomerRe
       )
       .map((item) => ({
         ...item,
+        cpf: typeof item.cpf === 'string' ? item.cpf : '',
         plate: item.plate.trim().toUpperCase(),
         phone: typeof item.phone === 'string' ? item.phone : '',
         vehicleModel: typeof item.vehicleModel === 'string' ? item.vehicleModel : '',
