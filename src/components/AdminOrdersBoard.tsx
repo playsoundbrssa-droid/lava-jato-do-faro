@@ -6,6 +6,7 @@ import {
   Clock,
   Phone,
   QrCode,
+  Receipt,
   Search,
   Trash2,
   Eye
@@ -26,6 +27,7 @@ interface AdminOrdersBoardProps {
   onDeleteOrder: (orderCode: string) => void;
   onTrackOrder: (orderCode: string) => void;
   onOpenPayment: (order: WashOrder) => void;
+  onOpenReceipt: (order: WashOrder) => void;
 }
 
 const SHORT_STEP_LABELS: Record<number, string> = {
@@ -43,7 +45,8 @@ export const AdminOrdersBoard: React.FC<AdminOrdersBoardProps> = ({
   onUpdatePaymentStatus,
   onDeleteOrder,
   onTrackOrder,
-  onOpenPayment
+  onOpenPayment,
+  onOpenReceipt
 }) => {
   const [categoryFilter, setCategoryFilter] = useState<'all' | ServiceCategory>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'done'>('all');
@@ -235,6 +238,15 @@ export const AdminOrdersBoard: React.FC<AdminOrdersBoardProps> = ({
 
                     <button
                       type="button"
+                      onClick={() => onOpenReceipt(order)}
+                      className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Receipt className="w-3.5 h-3.5" />
+                      Recibo
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => onOpenPayment(order)}
                       className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
                         order.paymentStatus === 'paid'
@@ -243,7 +255,7 @@ export const AdminOrdersBoard: React.FC<AdminOrdersBoardProps> = ({
                       }`}
                     >
                       <QrCode className="w-3.5 h-3.5" />
-                      {order.paymentStatus === 'paid' ? 'Recibo' : 'PIX / Cobrança'}
+                      {order.paymentStatus === 'paid' ? 'Pago' : 'PIX / Cobrança'}
                     </button>
 
                     <button

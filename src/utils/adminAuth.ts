@@ -1,4 +1,8 @@
+import { PanelSession, StaffAccount } from '../types';
+import { normalizeStaffUsername } from './storage';
+
 const ADMIN_SESSION_KEY = 'faro_adm_auth_v1';
+const PANEL_SESSION_KEY = 'faro_panel_session_v2';
 
 const EXPECTED_ADMIN_HASH = (import.meta.env.VITE_ADMIN_PASSWORD_HASH ?? '')
   .trim()
@@ -101,6 +105,134 @@ export async function verifyAdminPassword(password: string): Promise<boolean> {
   }
   const digest = await sha256Hex(password);
   return constantTimeEqual(digest, EXPECTED_ADMIN_HASH);
+}
+
+function generateSalt(): string {
+  if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
+    const bytes = new Uint8Array(12);
+    window.crypto.getRandomValues(bytes);
+    return Array.from(bytes)
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  return `${Date.now().toString(16)}${Math.random().toString(16).slice(2, 10)}`;
+}
+
+export async function hashStaffPassword(
+  password: string,
+  existingSalt?: string
+): Promise<{ salt: string; hash: string }> {
+  const salt = existingSalt ?? generateSalt();
+  const hash = await sha256Hex(`${salt}:${password}`);
+  return { salt, hash };
+}
+
+export type StaffVerifyResult =
+  | { status: 'ok'; account: StaffAccount }
+  | { status: 'blocked' }
+  | { status: 'invalid' };
+
+export async function verifyStaffCredentials(
+  accounts: StaffAccount[],
+  username: string,
+  password: string
+): Promise<StaffVerifyResult> {
+  const targetUser = normalizeStaffUsername(username);
+  if (!targetUser || !password) {
+    return { status: 'invalid' };
+  }
+  const account = accounts.find((a) => normalizeStaffUsername(a.username) === targetUser);
+  if (!account) {
+    return { status: 'invalid' };
+  }
+  const digest = await sha256Hex(`${account.passwordSalt}:${password}`);
+  if (!constantTimeEqual(digest, account.passwordHash)) {
+    return { status: 'invalid' };
+  }
+  if (!account.active) {
+    return { status: 'blocked' };
+  }
+  return { status: 'ok', account };
+}
+
+export function loadPanelSession(staffAccounts: StaffAccount[]): PanelSession | null {
+  try {
+    const raw = window.sessionStorage.getItem(PANEL_SESSION_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as {
+        role?: string;
+        displayName?: string;
+        staffId?: string;
+        token?: string;
+      };
+      if (
+        parsed?.role === 'admin' &&
+        hasConfiguredAdminPassword() &&
+        parsed.token === EXPECTED_ADMIN_HASH.slice(0, 12)
+      ) {
+        return { role: 'admin', displayName: 'Administrador' };
+      }
+      if (parsed?.role === 'staff' && typeof parsed.staffId === 'string') {
+        const match = staffAccounts.find((a) => a.id === parsed.staffId);
+        if (match && match.active && parsed.token === match.passwordHash.slice(0, 12)) {
+          return {
+            role: 'staff',
+            displayName: match.name,
+            staffId: match.id
+          };
+        }
+      }
+    }
+
+    if (
+      hasConfiguredAdminPassword() &&
+      window.sessionStorage.getItem(ADMIN_SESSION_KEY) === EXPECTED_ADMIN_HASH.slice(0, 12)
+    ) {
+      return { role: 'admin', displayName: 'Administrador' };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function savePanelSession(
+  session: PanelSession | null,
+  staffAccounts: StaffAccount[] = []
+): void {
+  try {
+    if (!session) {
+      window.sessionStorage.removeItem(PANEL_SESSION_KEY);
+      window.sessionStorage.removeItem(ADMIN_SESSION_KEY);
+      return;
+    }
+    if (session.role === 'admin' && hasConfiguredAdminPassword()) {
+      const token = EXPECTED_ADMIN_HASH.slice(0, 12);
+      window.sessionStorage.setItem(ADMIN_SESSION_KEY, token);
+      window.sessionStorage.setItem(
+        PANEL_SESSION_KEY,
+        JSON.stringify({ role: 'admin', displayName: session.displayName, token })
+      );
+      return;
+    }
+    if (session.role === 'staff' && session.staffId) {
+      const match = staffAccounts.find((a) => a.id === session.staffId);
+      if (match && match.active) {
+        window.sessionStorage.removeItem(ADMIN_SESSION_KEY);
+        window.sessionStorage.setItem(
+          PANEL_SESSION_KEY,
+          JSON.stringify({
+            role: 'staff',
+            displayName: match.name,
+            staffId: match.id,
+            token: match.passwordHash.slice(0, 12)
+          })
+        );
+      }
+    }
+  } catch {
+    // Ignora falhas de acesso ao sessionStorage
+  }
 }
 
 export function loadAdminSession(): boolean {

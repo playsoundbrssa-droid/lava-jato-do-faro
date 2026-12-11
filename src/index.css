@@ -95,3 +95,27 @@ html[data-site-theme='azul-eletrico'] [class*='bg-[#090305]'] {
 html[data-site-theme='azul-eletrico'] [class*='text-[#040203]'] {
   color: #020408;
 }
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .receipt-printable,
+  .receipt-printable * {
+    visibility: visible;
+  }
+
+  .receipt-printable {
+    position: fixed;
+    inset: 0 auto auto 50%;
+    transform: translateX(-50%);
+    width: 100%;
+    max-width: 560px;
+    box-shadow: none !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}

@@ -148,6 +148,37 @@ export interface CustomerRecord {
   createdAt: string;
 }
 
+export type PanelAuthRole = 'admin' | 'staff';
+
+export interface StaffAccount {
+  id: string;
+  name: string;
+  username: string;
+  passwordSalt: string;
+  passwordHash: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface PanelSession {
+  role: PanelAuthRole;
+  displayName: string;
+  staffId?: string;
+}
+
+export type FinanceEntryType = 'ganho' | 'despesa' | 'perda';
+
+export interface FinanceEntry {
+  id: string;
+  type: FinanceEntryType;
+  description: string;
+  category: string;
+  amount: number;
+  date: string;
+  paymentMethod: string;
+  createdAt: string;
+}
+
 export type NavTab =
   | 'inicio'
   | 'servicos'

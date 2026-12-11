@@ -1,9 +1,18 @@
-import { CompletedServicePost, CustomerRecord, SiteConfig, WashOrder } from '../types';
+import {
+  CompletedServicePost,
+  CustomerRecord,
+  FinanceEntry,
+  SiteConfig,
+  StaffAccount,
+  WashOrder
+} from '../types';
 
 export const CONFIG_STORAGE_KEY = 'faro_site_config_v5';
 export const ORDERS_STORAGE_KEY = 'faro_orders_v4';
 export const LOYALTY_STORAGE_KEY = 'faro_loyalty_v4';
 export const CUSTOMERS_STORAGE_KEY = 'faro_customers_v1';
+export const STAFF_STORAGE_KEY = 'faro_staff_accounts_v1';
+export const FINANCE_STORAGE_KEY = 'faro_finance_entries_v1';
 
 /**
  * Garante que apenas URLs locais seguras ou Data URIs de imagem sejam aceitas.
@@ -273,6 +282,88 @@ export function loadStoredCustomers(fallback: CustomerRecord[] = []): CustomerRe
 export function saveStoredCustomers(customers: CustomerRecord[]): void {
   try {
     window.localStorage.setItem(CUSTOMERS_STORAGE_KEY, JSON.stringify(customers));
+  } catch {
+    // Ignora falhas de cota
+  }
+}
+
+export function normalizeStaffUsername(username: string): string {
+  return username.trim().toLowerCase().replace(/\s+/g, '');
+}
+
+export function loadStoredStaffAccounts(): StaffAccount[] {
+  try {
+    const raw = window.localStorage.getItem(STAFF_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is StaffAccount =>
+          Boolean(item) &&
+          typeof item === 'object' &&
+          typeof item.id === 'string' &&
+          typeof item.name === 'string' &&
+          typeof item.username === 'string' &&
+          typeof item.passwordSalt === 'string' &&
+          typeof item.passwordHash === 'string'
+      )
+      .map((item) => ({
+        ...item,
+        username: normalizeStaffUsername(item.username),
+        active: item.active !== false,
+        createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString()
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export function saveStoredStaffAccounts(accounts: StaffAccount[]): void {
+  try {
+    window.localStorage.setItem(STAFF_STORAGE_KEY, JSON.stringify(accounts));
+  } catch {
+    // Ignora falhas de cota
+  }
+}
+
+export function loadStoredFinanceEntries(): FinanceEntry[] {
+  try {
+    const raw = window.localStorage.getItem(FINANCE_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is FinanceEntry =>
+          Boolean(item) &&
+          typeof item === 'object' &&
+          typeof item.id === 'string' &&
+          typeof item.description === 'string' &&
+          (item.type === 'ganho' || item.type === 'despesa' || item.type === 'perda')
+      )
+      .map((item) => ({
+        ...item,
+        category: typeof item.category === 'string' && item.category ? item.category : 'Outros',
+        amount: Math.max(0, Number(item.amount) || 0),
+        date:
+          typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
+            ? item.date
+            : new Date().toISOString().slice(0, 10),
+        paymentMethod:
+          typeof item.paymentMethod === 'string' && item.paymentMethod
+            ? item.paymentMethod
+            : 'PIX',
+        createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString()
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export function saveStoredFinanceEntries(entries: FinanceEntry[]): void {
+  try {
+    window.localStorage.setItem(FINANCE_STORAGE_KEY, JSON.stringify(entries));
   } catch {
     // Ignora falhas de cota
   }

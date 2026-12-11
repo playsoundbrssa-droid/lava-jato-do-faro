@@ -30,20 +30,25 @@ import {
   Lock,
   Snowflake,
   Users,
+  UserCheck,
+  UserCog,
   Music,
   Volume2,
   VolumeX,
-  Palette
+  Palette,
+  Receipt
 } from 'lucide-react';
 import { DEFAULT_SITE_CONFIG } from './config/siteConfig';
 import {
   CompletedServicePost,
   CustomerRecord,
   NavTab,
+  PanelSession,
   PaymentStatus,
   ServiceCategory,
   SiteConfig,
   SiteThemeId,
+  StaffAccount,
   VehicleTypeId,
   WashOrder
 } from './types';
@@ -53,6 +58,7 @@ import {
   CUSTOMERS_STORAGE_KEY,
   LOYALTY_STORAGE_KEY,
   ORDERS_STORAGE_KEY,
+  STAFF_STORAGE_KEY,
   clearStoredConfig,
   copyToClipboard,
   formatCpf,
@@ -61,11 +67,14 @@ import {
   loadStoredConfig,
   loadStoredCustomers,
   loadStoredOrders,
+  loadStoredStaffAccounts,
   normalizePlate,
+  normalizeStaffUsername,
   saveLoyaltyStamps,
   saveStoredConfig,
   saveStoredCustomers,
   saveStoredOrders,
+  saveStoredStaffAccounts,
   sanitizeImageSrc
 } from './utils/storage';
 import {
@@ -82,8 +91,14 @@ import { PostServiceReviewForm } from './components/PostServiceReviewForm';
 import { AdminLockCard } from './components/AdminLockCard';
 import { AdminOrdersBoard } from './components/AdminOrdersBoard';
 import { AdminCustomersTab } from './components/AdminCustomersTab';
+import { AdminEmployeesTab } from './components/AdminEmployeesTab';
 import { VipLoyaltyCard } from './components/VipLoyaltyCard';
-import { loadAdminSession, saveAdminSession } from './utils/adminAuth';
+import { ReceiptModal } from './components/ReceiptModal';
+import {
+  hashStaffPassword,
+  loadPanelSession,
+  savePanelSession
+} from './utils/adminAuth';
 import { christmasMusicPlayer } from './utils/christmasAudio';
 
 const WASH_STEPS = [
@@ -156,13 +171,19 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('inicio');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showSiteEditor, setShowSiteEditor] = useState(true);
-  const [adminSubTab, setAdminSubTab] = useState<'atendimentos' | 'clientes' | 'editor'>(
-    'atendimentos'
-  );
+  const [adminSubTab, setAdminSubTab] = useState<
+    'atendimentos' | 'clientes' | 'funcionarios' | 'editor'
+  >('atendimentos');
   const [isMusicPlaying, setIsMusicPlaying] = useState(() => christmasMusicPlayer.isPlaying());
-  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() =>
-    loadAdminSession()
+  const [staffAccounts, setStaffAccounts] = useState<StaffAccount[]>(() =>
+    loadStoredStaffAccounts()
   );
+  const [panelSession, setPanelSession] = useState<PanelSession | null>(() =>
+    loadPanelSession(loadStoredStaffAccounts())
+  );
+  const isPanelAuthenticated = Boolean(panelSession);
+  const isFullAdmin = panelSession?.role === 'admin';
+  const [receiptOrderCode, setReceiptOrderCode] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const hasMountedRef = useRef(false);
   const bookingTopRef = useRef<HTMLElement | null>(null);
@@ -405,6 +426,26 @@ export default function App() {
     saveLoyaltyStamps(loyaltyStamps);
   }, [loyaltyStamps]);
 
+  useEffect(() => {
+    saveStoredStaffAccounts(staffAccounts);
+  }, [staffAccounts]);
+
+  // Garante que funcionário nunca permaneça em abas exclusivas de ADM e encerra sessão se for bloqueado/excluído
+  useEffect(() => {
+    if (!panelSession) return;
+    if (panelSession.role === 'staff') {
+      const current = staffAccounts.find((a) => a.id === panelSession.staffId);
+      if (!current || !current.active) {
+        savePanelSession(null);
+        setPanelSession(null);
+        return;
+      }
+      if (adminSubTab === 'editor' || adminSubTab === 'funcionarios') {
+        setAdminSubTab('atendimentos');
+      }
+    }
+  }, [panelSession, staffAccounts, adminSubTab]);
+
   // Sincronização em tempo real entre abas (ADM <-> Acompanhar do cliente)
   useEffect(() => {
     const handleStorageSync = (e: StorageEvent) => {
@@ -412,6 +453,8 @@ export default function App() {
         setOrders(loadStoredOrders([]));
       } else if (e.key === CUSTOMERS_STORAGE_KEY) {
         setCustomers(loadStoredCustomers([]));
+      } else if (e.key === STAFF_STORAGE_KEY) {
+        setStaffAccounts(loadStoredStaffAccounts());
       } else if (e.key === CONFIG_STORAGE_KEY) {
         setSiteConfig(loadStoredConfig(DEFAULT_SITE_CONFIG));
       } else if (e.key === LOYALTY_STORAGE_KEY) {
@@ -713,7 +756,7 @@ export default function App() {
   };
 
   const handleSetWashStep = (orderCode: string, targetStep: number) => {
-    if (!isAdminAuthenticated) return;
+    if (!isPanelAuthenticated) return;
     const currentOrder = orders.find((o) => o.code === orderCode);
     if (!currentOrder) return;
 
@@ -778,7 +821,7 @@ export default function App() {
     category: ServiceCategory;
     initialWashes: number;
   }) => {
-    if (!isAdminAuthenticated) return;
+    if (!isPanelAuthenticated) return;
     const normPlate = normalizePlate(data.plate);
     if (customers.some((c) => normalizePlate(c.plate) === normPlate)) {
       showToast('Já existe um cliente cadastrado com esta placa.', 'error');
@@ -813,13 +856,13 @@ export default function App() {
   };
 
   const handleUpdateCustomer = (id: string, patch: Partial<CustomerRecord>) => {
-    if (!isAdminAuthenticated) return;
+    if (!isPanelAuthenticated) return;
     setCustomers((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
     showToast('Dados do cliente atualizados!');
   };
 
   const handleIncrementCustomerWash = (id: string, delta: 1 | -1) => {
-    if (!isAdminAuthenticated) return;
+    if (!isPanelAuthenticated) return;
     const target = customers.find((c) => c.id === id);
     if (!target) return;
 
@@ -861,7 +904,7 @@ export default function App() {
   };
 
   const handleRedeemCustomerFreeWash = (id: string) => {
-    if (!isAdminAuthenticated) return;
+    if (!isPanelAuthenticated) return;
     const target = customers.find((c) => c.id === id);
     if (!target) return;
     const goal = Math.max(1, siteConfig.business.loyaltyGoal);
@@ -882,7 +925,7 @@ export default function App() {
   };
 
   const handleDeleteCustomer = (id: string) => {
-    if (!isAdminAuthenticated) return;
+    if (!isPanelAuthenticated) return;
     setCustomers((prev) => prev.filter((c) => c.id !== id));
     showToast('Cliente removido do cadastro.');
   };
@@ -894,7 +937,7 @@ export default function App() {
   };
 
   const handleUpdateOrderPayment = (orderCode: string, status: PaymentStatus) => {
-    if (!isAdminAuthenticated) return;
+    if (!isPanelAuthenticated) return;
     const methodLabel =
       status === 'paid'
         ? 'Confirmado pelo ADM'
@@ -913,7 +956,7 @@ export default function App() {
   };
 
   const handleDeleteOrder = (orderCode: string) => {
-    if (!isAdminAuthenticated) return;
+    if (!isPanelAuthenticated) return;
     setOrders((prev) => prev.filter((o) => o.code !== orderCode));
     showToast(`Agendamento ${orderCode} removido.`);
   };
@@ -972,7 +1015,7 @@ export default function App() {
   };
 
   const handleDeleteCompletedService = (id: string) => {
-    if (!isAdminAuthenticated) return;
+    if (!isFullAdmin) return;
     const updated: SiteConfig = {
       ...siteConfig,
       completedServices: siteConfig.completedServices.filter((p) => p.id !== id)
@@ -1014,14 +1057,14 @@ export default function App() {
   };
 
   const handleSaveSiteConfig = (updated: SiteConfig) => {
-    if (!isAdminAuthenticated) return;
+    if (!isFullAdmin) return;
     setSiteConfig(updated);
     saveStoredConfig(updated);
     showToast('Configurações do site atualizadas com sucesso!');
   };
 
   const handleResetSiteConfig = () => {
-    if (!isAdminAuthenticated) return;
+    if (!isFullAdmin) return;
     clearStoredConfig();
     setSiteConfig(DEFAULT_SITE_CONFIG);
     setOrders([]);
@@ -1031,7 +1074,7 @@ export default function App() {
   };
 
   const handleSelectTheme = (theme: SiteThemeId) => {
-    if (!isAdminAuthenticated) return;
+    if (!isFullAdmin) return;
     const updated: SiteConfig = {
       ...siteConfig,
       appearance: {
@@ -1047,17 +1090,89 @@ export default function App() {
     );
   };
 
-  const handleUnlockAdmin = () => {
-    saveAdminSession(true);
-    setIsAdminAuthenticated(true);
-    setShowSiteEditor(true);
-    showToast('Painel ADM desbloqueado com sucesso!');
+  const handleAddEmployee = async (data: {
+    name: string;
+    username: string;
+    password: string;
+  }): Promise<boolean> => {
+    if (!isFullAdmin) return false;
+    const cleanUser = normalizeStaffUsername(data.username);
+    if (staffAccounts.some((emp) => normalizeStaffUsername(emp.username) === cleanUser)) {
+      showToast('Já existe um funcionário com este login.', 'error');
+      return false;
+    }
+
+    const { salt, hash } = await hashStaffPassword(data.password);
+    const created: StaffAccount = {
+      id: `func-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      name: data.name.trim(),
+      username: cleanUser,
+      passwordSalt: salt,
+      passwordHash: hash,
+      active: true,
+      createdAt: new Date().toISOString()
+    };
+
+    setStaffAccounts((prev) => [created, ...prev]);
+    showToast(`Funcionário ${created.name} (@${created.username}) cadastrado!`);
+    return true;
   };
 
-  const handleLockAdmin = () => {
-    saveAdminSession(false);
-    setIsAdminAuthenticated(false);
-    showToast('Painel ADM bloqueado.');
+  const handleToggleEmployeeActive = (id: string) => {
+    if (!isFullAdmin) return;
+    const target = staffAccounts.find((e) => e.id === id);
+    if (!target) return;
+    const nextActive = !target.active;
+    setStaffAccounts((prev) =>
+      prev.map((emp) => (emp.id === id ? { ...emp, active: nextActive } : emp))
+    );
+    showToast(
+      nextActive
+        ? `Acesso de ${target.name} liberado.`
+        : `Acesso de ${target.name} bloqueado.`
+    );
+  };
+
+  const handleResetEmployeePassword = async (
+    id: string,
+    newPassword: string
+  ): Promise<boolean> => {
+    if (!isFullAdmin || newPassword.length < 4) return false;
+    const target = staffAccounts.find((e) => e.id === id);
+    if (!target) return false;
+
+    const { salt, hash } = await hashStaffPassword(newPassword);
+    setStaffAccounts((prev) =>
+      prev.map((emp) =>
+        emp.id === id ? { ...emp, passwordSalt: salt, passwordHash: hash } : emp
+      )
+    );
+    showToast(`Senha de ${target.name} atualizada com sucesso!`);
+    return true;
+  };
+
+  const handleDeleteEmployee = (id: string) => {
+    if (!isFullAdmin) return;
+    setStaffAccounts((prev) => prev.filter((emp) => emp.id !== id));
+    showToast('Funcionário removido do sistema.');
+  };
+
+  const handleUnlockPanel = (session: PanelSession) => {
+    savePanelSession(session, staffAccounts);
+    setPanelSession(session);
+    if (session.role === 'staff') {
+      setAdminSubTab('atendimentos');
+      showToast(`Bem-vindo, ${session.displayName}! Acesso liberado para Atendimentos & Clientes.`);
+    } else {
+      setShowSiteEditor(true);
+      showToast('Painel ADM desbloqueado com sucesso!');
+    }
+  };
+
+  const handleLockPanel = () => {
+    savePanelSession(null);
+    setPanelSession(null);
+    showToast('Sessão encerrada e painel bloqueado.');
   };
 
   const navItems: { id: NavTab; label: string }[] = [
@@ -1853,7 +1968,7 @@ export default function App() {
             eligibleOrders={eligibleReviewOrders}
             business={siteConfig.business}
             fallbackImageUrl={logoUrl}
-            canDeletePosts={isAdminAuthenticated}
+            canDeletePosts={isFullAdmin}
             onSubmitClientReview={handleSubmitClientReview}
             onDeletePost={handleDeleteCompletedService}
             onNotify={showToast}
@@ -2436,21 +2551,29 @@ export default function App() {
                         <div className="flex flex-col sm:flex-row gap-3 pt-2">
                           <button
                             type="button"
+                            onClick={() => setReceiptOrderCode(activePaymentOrder.code)}
+                            className="flex-1 py-3.5 px-4 rounded-xl font-extrabold text-sm bg-gradient-to-r from-red-700 to-red-500 text-white hover:brightness-110 flex items-center justify-center gap-2 cursor-pointer"
+                          >
+                            <Receipt className="w-4 h-4" />
+                            Compartilhar Recibo
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => {
                               setTrackedOrderCode(activePaymentOrder.code);
                               setActiveTab('acompanhar');
                             }}
-                            className="flex-1 py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-red-700 to-red-500 text-white flex items-center justify-center gap-2 cursor-pointer"
+                            className="py-3.5 px-5 rounded-xl font-bold text-sm bg-[#1A080C] hover:bg-red-950 border border-red-900/60 text-white flex items-center justify-center gap-2 cursor-pointer"
                           >
-                            Acompanhar Lavagem Agora
+                            Acompanhar
                             <ChevronRight className="w-4 h-4" />
                           </button>
                           <button
                             type="button"
                             onClick={() => setBookingStep(1)}
-                            className="py-3.5 px-5 rounded-xl font-bold text-sm bg-[#1A080C] hover:bg-red-950 border border-red-900/60 text-white cursor-pointer"
+                            className="py-3.5 px-4 rounded-xl font-bold text-sm bg-[#040203] hover:bg-red-950/60 border border-red-950 text-slate-300 cursor-pointer"
                           >
-                            Novo Agendamento
+                            Novo
                           </button>
                         </div>
                       </div>
@@ -2768,7 +2891,7 @@ export default function App() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3">
-                      {isAdminAuthenticated && activeTrackedOrder.currentStep < 5 && (
+                      {isPanelAuthenticated && activeTrackedOrder.currentStep < 5 && (
                         <button
                           type="button"
                           onClick={() => handleAdvanceWashStep(activeTrackedOrder.code)}
@@ -2862,17 +2985,27 @@ export default function App() {
                         <strong className="text-slate-200">{activeTrackedOrder.customerPhone}</strong>
                       </span>
                     </div>
-                    {siteConfig.business.whatsappDigits && (
-                      <a
-                        href={whatsappStatusUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-4 py-2 rounded-xl bg-red-600/20 hover:bg-red-600/35 border border-red-500/50 text-red-300 text-xs font-bold flex items-center gap-2 transition"
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setReceiptOrderCode(activeTrackedOrder.code)}
+                        className="px-4 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 text-xs font-bold flex items-center gap-2 transition cursor-pointer"
                       >
-                        <MessageSquare className="w-4 h-4" />
-                        Enviar Status via WhatsApp
-                      </a>
-                    )}
+                        <Receipt className="w-4 h-4" />
+                        Ver &amp; Compartilhar Recibo
+                      </button>
+                      {siteConfig.business.whatsappDigits && (
+                        <a
+                          href={whatsappStatusUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-4 py-2 rounded-xl bg-red-600/20 hover:bg-red-600/35 border border-red-500/50 text-red-300 text-xs font-bold flex items-center gap-2 transition"
+                        >
+                          <MessageSquare className="w-4 h-4" />
+                          Enviar Status via WhatsApp
+                        </a>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -2919,41 +3052,53 @@ export default function App() {
         {/* ==================== SEÇÃO: PAINEL ADM & EDITOR ==================== */}
         {activeTab === 'painel' && (
           <section className="py-12 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-            {!isAdminAuthenticated ? (
-              <AdminLockCard onUnlock={handleUnlockAdmin} />
+            {!isPanelAuthenticated ? (
+              <AdminLockCard staffAccounts={staffAccounts} onUnlock={handleUnlockPanel} />
             ) : (
             <div className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0D0507]/95 p-3.5 rounded-2xl border border-red-950">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-red-400 px-2">
-                    <Palette className="w-4 h-4" />
-                    Tema do Site:
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectTheme('natal-vermelho')}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer flex items-center gap-1.5 ${
-                      activeTheme === 'natal-vermelho'
-                        ? 'bg-gradient-to-r from-red-700 to-red-500 border-red-400 text-white shadow-[0_0_16px_rgba(220,38,38,0.4)]'
-                        : 'bg-[#040203] border-red-950 text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    <Snowflake className="w-3.5 h-3.5" />
-                    Natal Vermelho
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectTheme('azul-eletrico')}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer flex items-center gap-1.5 ${
-                      activeTheme === 'azul-eletrico'
-                        ? 'bg-gradient-to-r from-red-700 to-red-500 border-red-400 text-white shadow-[0_0_16px_rgba(0,119,255,0.4)]'
-                        : 'bg-[#040203] border-red-950 text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    <Zap className="w-3.5 h-3.5" />
-                    Azul Elétrico
-                  </button>
-                </div>
+                {isFullAdmin ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-red-400 px-2">
+                      <Palette className="w-4 h-4" />
+                      Tema do Site:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTheme('natal-vermelho')}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer flex items-center gap-1.5 ${
+                        activeTheme === 'natal-vermelho'
+                          ? 'bg-gradient-to-r from-red-700 to-red-500 border-red-400 text-white shadow-[0_0_16px_rgba(220,38,38,0.4)]'
+                          : 'bg-[#040203] border-red-950 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <Snowflake className="w-3.5 h-3.5" />
+                      Natal Vermelho
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTheme('azul-eletrico')}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer flex items-center gap-1.5 ${
+                        activeTheme === 'azul-eletrico'
+                          ? 'bg-gradient-to-r from-red-700 to-red-500 border-red-400 text-white shadow-[0_0_16px_rgba(0,119,255,0.4)]'
+                          : 'bg-[#040203] border-red-950 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <Zap className="w-3.5 h-3.5" />
+                      Azul Elétrico
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2 px-2">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-600/20 border border-red-500/40 text-xs font-extrabold text-white">
+                      <UserCheck className="w-3.5 h-3.5 text-amber-300" />
+                      Funcionário: {panelSession?.displayName}
+                    </span>
+                    <span className="text-xs text-slate-400">
+                      Acesso liberado: Atendimentos &amp; Box e Clientes
+                    </span>
+                  </div>
+                )}
 
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -2976,16 +3121,16 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={handleLockAdmin}
+                    onClick={handleLockPanel}
                     className="px-4 py-2 rounded-xl bg-[#1A080C] hover:bg-red-950/80 border border-red-900/60 hover:border-red-500/60 text-slate-300 hover:text-red-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                   >
                     <Lock className="w-3.5 h-3.5" />
-                    Bloquear ADM
+                    {isFullAdmin ? 'Bloquear ADM' : 'Sair'}
                   </button>
                 </div>
               </div>
 
-              {/* Abas internas do Painel ADM */}
+              {/* Abas internas do Painel */}
               <div className="flex flex-wrap gap-2 bg-[#0D0507]/95 p-2 rounded-2xl border border-red-950">
                 <button
                   type="button"
@@ -3013,21 +3158,38 @@ export default function App() {
                   Clientes ({customers.length})
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowSiteEditor(true);
-                    setAdminSubTab('editor');
-                  }}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
-                    adminSubTab === 'editor'
-                      ? 'bg-gradient-to-r from-red-700 to-red-500 text-white shadow-[0_0_16px_rgba(220,38,38,0.4)]'
-                      : 'text-slate-400 hover:text-white hover:bg-red-950/40'
-                  }`}
-                >
-                  <Sliders className="w-4 h-4" />
-                  Editor do Site
-                </button>
+                {isFullAdmin && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setAdminSubTab('funcionarios')}
+                      className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
+                        adminSubTab === 'funcionarios'
+                          ? 'bg-gradient-to-r from-red-700 to-red-500 text-white shadow-[0_0_16px_rgba(220,38,38,0.4)]'
+                          : 'text-slate-400 hover:text-white hover:bg-red-950/40'
+                      }`}
+                    >
+                      <UserCog className="w-4 h-4" />
+                      Funcionários ({staffAccounts.length})
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSiteEditor(true);
+                        setAdminSubTab('editor');
+                      }}
+                      className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition cursor-pointer ${
+                        adminSubTab === 'editor'
+                          ? 'bg-gradient-to-r from-red-700 to-red-500 text-white shadow-[0_0_16px_rgba(220,38,38,0.4)]'
+                          : 'text-slate-400 hover:text-white hover:bg-red-950/40'
+                      }`}
+                    >
+                      <Sliders className="w-4 h-4" />
+                      Editor do Site
+                    </button>
+                  </>
+                )}
               </div>
 
               {adminSubTab === 'atendimentos' && (
@@ -3047,6 +3209,7 @@ export default function App() {
                     setBookingStep(4);
                     setActiveTab('agendar');
                   }}
+                  onOpenReceipt={(order) => setReceiptOrderCode(order.code)}
                 />
               )}
 
@@ -3062,7 +3225,17 @@ export default function App() {
                 />
               )}
 
-              {adminSubTab === 'editor' && showSiteEditor && (
+              {isFullAdmin && adminSubTab === 'funcionarios' && (
+                <AdminEmployeesTab
+                  employees={staffAccounts}
+                  onAddEmployee={handleAddEmployee}
+                  onToggleEmployeeActive={handleToggleEmployeeActive}
+                  onResetEmployeePassword={handleResetEmployeePassword}
+                  onDeleteEmployee={handleDeleteEmployee}
+                />
+              )}
+
+              {isFullAdmin && adminSubTab === 'editor' && showSiteEditor && (
                 <SiteEditorPanel
                   config={siteConfig}
                   onSave={handleSaveSiteConfig}
@@ -3074,6 +3247,29 @@ export default function App() {
           </section>
         )}
       </main>
+
+      {/* MODAL DE RECIBO DIGITAL & COMPARTILHAMENTO */}
+      {(() => {
+        const activeReceiptOrder = receiptOrderCode
+          ? orders.find((o) => o.code === receiptOrderCode) ?? null
+          : null;
+        if (!activeReceiptOrder) return null;
+        const stepMeta =
+          WASH_STEPS[activeReceiptOrder.currentStep - 1] ?? WASH_STEPS[0];
+        return (
+          <ReceiptModal
+            order={activeReceiptOrder}
+            business={siteConfig.business}
+            logoUrl={logoUrl}
+            theme={activeTheme}
+            washStepTitle={stepMeta.title}
+            loyaltyGoal={siteConfig.business.loyaltyGoal}
+            customers={customers}
+            onClose={() => setReceiptOrderCode(null)}
+            onNotify={showToast}
+          />
+        );
+      })()}
 
       {/* RODAPÉ */}
       <footer className="relative z-10 bg-[#040203]/90 backdrop-blur-xl border-t border-red-950/80 py-10 mt-16">
