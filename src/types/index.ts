@@ -128,6 +128,21 @@ export interface WashOrder {
   loyaltyAwarded?: boolean;
 }
 
+export interface CustomerRecord {
+  id: string;
+  name: string;
+  plate: string;
+  phone: string;
+  category: ServiceCategory;
+  vehicleModel: string;
+  totalWashes: number;
+  loyaltyStamps: number;
+  freeWashesAvailable: number;
+  freeWashesRedeemed: number;
+  lastWashDate: string | null;
+  createdAt: string;
+}
+
 export type NavTab =
   | 'inicio'
   | 'servicos'

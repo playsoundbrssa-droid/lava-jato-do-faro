@@ -1,8 +1,9 @@
-import { CompletedServicePost, SiteConfig, WashOrder } from '../types';
+import { CompletedServicePost, CustomerRecord, SiteConfig, WashOrder } from '../types';
 
 export const CONFIG_STORAGE_KEY = 'faro_site_config_v5';
 export const ORDERS_STORAGE_KEY = 'faro_orders_v4';
 export const LOYALTY_STORAGE_KEY = 'faro_loyalty_v4';
+export const CUSTOMERS_STORAGE_KEY = 'faro_customers_v1';
 
 /**
  * Garante que apenas URLs locais seguras ou Data URIs de imagem sejam aceitas.
@@ -111,7 +112,11 @@ export function loadStoredConfig(defaultConfig: SiteConfig): SiteConfig {
     return {
       business: {
         ...defaultConfig.business,
-        ...(parsed.business && typeof parsed.business === 'object' ? parsed.business : {})
+        ...(parsed.business && typeof parsed.business === 'object' ? parsed.business : {}),
+        loyaltyGoal:
+          parsed.business?.loyaltyGoal && parsed.business.loyaltyGoal !== 5
+            ? parsed.business.loyaltyGoal
+            : defaultConfig.business.loyaltyGoal
       },
       appearance: {
         ...defaultConfig.appearance,
@@ -197,7 +202,7 @@ export function saveStoredOrders(orders: WashOrder[]): void {
   }
 }
 
-export function loadLoyaltyStamps(fallback = 0, maxGoal = 5): number {
+export function loadLoyaltyStamps(fallback = 0, maxGoal = 7): number {
   try {
     const raw = window.localStorage.getItem(LOYALTY_STORAGE_KEY);
     if (!raw) return fallback;
@@ -212,6 +217,51 @@ export function loadLoyaltyStamps(fallback = 0, maxGoal = 5): number {
 export function saveLoyaltyStamps(stamps: number): void {
   try {
     window.localStorage.setItem(LOYALTY_STORAGE_KEY, String(stamps));
+  } catch {
+    // Ignora falhas de cota
+  }
+}
+
+export function normalizePlate(plate: string): string {
+  return plate.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+}
+
+export function loadStoredCustomers(fallback: CustomerRecord[] = []): CustomerRecord[] {
+  try {
+    const raw = window.localStorage.getItem(CUSTOMERS_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return fallback;
+    return parsed
+      .filter(
+        (item): item is CustomerRecord =>
+          Boolean(item) &&
+          typeof item === 'object' &&
+          typeof item.id === 'string' &&
+          typeof item.name === 'string' &&
+          typeof item.plate === 'string'
+      )
+      .map((item) => ({
+        ...item,
+        plate: item.plate.trim().toUpperCase(),
+        phone: typeof item.phone === 'string' ? item.phone : '',
+        vehicleModel: typeof item.vehicleModel === 'string' ? item.vehicleModel : '',
+        category: item.category === 'moto' ? 'moto' : 'carro',
+        totalWashes: Math.max(0, Math.floor(Number(item.totalWashes) || 0)),
+        loyaltyStamps: Math.max(0, Math.floor(Number(item.loyaltyStamps) || 0)),
+        freeWashesAvailable: Math.max(0, Math.floor(Number(item.freeWashesAvailable) || 0)),
+        freeWashesRedeemed: Math.max(0, Math.floor(Number(item.freeWashesRedeemed) || 0)),
+        lastWashDate: typeof item.lastWashDate === 'string' ? item.lastWashDate : null,
+        createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString()
+      }));
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveStoredCustomers(customers: CustomerRecord[]): void {
+  try {
+    window.localStorage.setItem(CUSTOMERS_STORAGE_KEY, JSON.stringify(customers));
   } catch {
     // Ignora falhas de cota
   }

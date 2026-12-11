@@ -28,7 +28,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
     pixCity: 'SALVADOR',
     ratingScore: '4.9',
     carsServed: '+1.500',
-    loyaltyGoal: 5,
+    loyaltyGoal: 7,
     loyaltyReward: '1 Lavagem Simples 100% Grátis'
   },
   appearance: {
